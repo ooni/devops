@@ -1,12 +1,8 @@
 non_admin_usernames: []
 clickhouse_base_path: /data/clickhouse
 
-# The replicated tables, minus the ones only data1 holds data for
-clickhouse_backup_jobs:
-  - name: measurements
-    s3_bucket: ooni-clickhouse-backup
-    include_tables: ["*"]
-    exclude_tables: "{{ clickhouse_backup_data1_tables }}"
+# The replicated tables (group_vars)
+clickhouse_backup_jobs: "{{ clickhouse_backup_replicated_jobs }}"
 
 # After each run, report the tables on data1-3 that no backup covers;
 # data1's own tables are backed up by data1
