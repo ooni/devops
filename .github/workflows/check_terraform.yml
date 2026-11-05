@@ -64,19 +64,31 @@ jobs:
 
       - name: Terraform Validate
         id: validate
+        # Keep the exit status of terraform (not of tee) and its errors (on
+        # stderr), so that a failure fails the job and shows in the comment
         run: |
-          echo "terraform_validate<<EOF" >> "$GITHUB_OUTPUT"
-          echo "\$ terraform validate" >> "$GITHUB_OUTPUT"
-          terraform validate -no-color | tee -a "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+          set +e
+          terraform validate -no-color 2>&1 | tee "$RUNNER_TEMP/validate.txt"
+          status=${PIPESTATUS[0]}
+          {
+            echo "terraform_validate<<EOF"
+            echo "\$ terraform validate"
+            cat "$RUNNER_TEMP/validate.txt"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          exit $status
 
       - name: Terraform Plan
         id: plan
+        # Keep the exit status of terraform (not of tee) and its errors (on
+        # stderr), so that a failure fails the job and shows in the comment
         run: |
+          set +e
           # A file, not a step output: the comment step gets its script as one
           # argument, which Linux limits to 128 KiB, and a plan can be larger.
           echo "\$ terraform plan" > "$RUNNER_TEMP/terraform_plan.txt"
-          terraform plan -no-color | tee -a "$RUNNER_TEMP/terraform_plan.txt"
+          terraform plan -no-color 2>&1 | tee -a "$RUNNER_TEMP/terraform_plan.txt"
+          exit ${PIPESTATUS[0]}
 
       # Temporarily disabled, probably should be moved to a deploy action with stricter checks
       #- name: Terraform Apply
@@ -89,6 +101,8 @@ jobs:
       #  continue-on-error: true
 
       - uses: actions/github-script@v6
+        # also report a failed validate or plan
+        if: ${{ !cancelled() }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
