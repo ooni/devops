@@ -1,0 +1,50 @@
+---
+# The deploy job logs in as this user; it may only run what the sudoers rule
+# (tasks/main.yml) allows, so it gets no groups of its own.
+
+- name: Check the deploy user's public key is set
+  ansible.builtin.assert:
+    that: ooniapi_gateway_deploy_ssh_public_key | length > 0
+    fail_msg: >-
+      Set ooniapi_gateway_deploy_ssh_public_key for {{ inventory_hostname }}
+      to the public half of the oonidevops/ooniapi/deploy_ssh_key secret.
+
+- name: Create the deploy user
+  ansible.builtin.user:
+    name: "{{ ooniapi_gateway_deploy_user }}"
+    comment: "ooniapi blue/green deploy job"
+    shell: /bin/bash
+    create_home: true
+
+- name: Authorize the deploy job's key
+  ansible.posix.authorized_key:
+    user: "{{ ooniapi_gateway_deploy_user }}"
+    key: "{{ ooniapi_gateway_deploy_ssh_public_key }}"
+    exclusive: true
+
+- name: Read the SSH server's AllowUsers
+  ansible.builtin.command: /usr/sbin/sshd -T
+  register: ooniapi_gateway_sshd_config
+  changed_when: false
+  check_mode: false
+
+# sshd adds up the AllowUsers lines of all its config files. A host that
+# lists who may log in (roles/ssh_users) must list the deploy user too; on
+# a host that lists no one, anyone may, and listing the deploy user alone
+# would lock everyone else out.
+- name: Let the deploy user log in over SSH, without forwarding or a TTY
+  ansible.builtin.template:
+    src: sshd-ooniapi-deploy.conf.j2
+    dest: /etc/ssh/sshd_config.d/ooniapi-deploy.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  vars:
+    ooniapi_gateway_sshd_other_allowed_users: >-
+      {{ ooniapi_gateway_sshd_config.stdout_lines
+         | select('match', '^allowusers ')
+         | map('regex_replace', '^allowusers ', '')
+         | reject('equalto', ooniapi_gateway_deploy_user)
+         | list }}
+  notify: reload ssh for the deploy user
