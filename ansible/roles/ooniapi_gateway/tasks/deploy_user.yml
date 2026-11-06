@@ -2,12 +2,48 @@
 # The deploy job logs in as this user; it may only run what the sudoers rule
 # (tasks/main.yml) allows, so it gets no groups of its own.
 
+# On the controller, with the environment's AWS profile: makes sure the key
+# the deploy jobs log in with exists, generating it if not, and returns its
+# public half. See files/ensure_deploy_key.py; in check mode it only reports.
+- name: Ensure the deploy key exists in AWS
+  ansible.builtin.command:
+    argv: "{{ ooniapi_gateway_deploy_key_argv + (['--dry-run'] if ansible_check_mode else []) }}"
+  vars:
+    ooniapi_gateway_deploy_key_argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/ensure_deploy_key.py"
+      - --profile
+      - "{{ ooniapi_gateway_deploy_key_aws_profile }}"
+      - --region
+      - "{{ ooniapi_gateway_deploy_key_aws_region }}"
+      - --secret-id
+      - "{{ ooniapi_gateway_deploy_key_secret_id }}"
+      - --parameter
+      - "{{ ooniapi_gateway_deploy_key_ssm_parameter }}"
+      - --comment
+      - "{{ ooniapi_gateway_deploy_key_comment }}"
+  delegate_to: localhost
+  run_once: true
+  become: false
+  check_mode: false
+  register: ooniapi_gateway_deploy_key
+  changed_when: (ooniapi_gateway_deploy_key.stdout | from_json).changed
+  when: ooniapi_gateway_deploy_key_aws_profile | length > 0
+
+- name: Use the deploy key's public half
+  ansible.builtin.set_fact:
+    ooniapi_gateway_deploy_ssh_public_key: "{{ (ooniapi_gateway_deploy_key.stdout | from_json).public_key }}"
+  when: ooniapi_gateway_deploy_key is not skipped
+
+# in check mode a key that doesn't exist yet has no public half to show
 - name: Check the deploy user's public key is set
   ansible.builtin.assert:
     that: ooniapi_gateway_deploy_ssh_public_key | length > 0
     fail_msg: >-
-      Set ooniapi_gateway_deploy_ssh_public_key for {{ inventory_hostname }}
-      to the public half of the oonidevops/ooniapi/deploy_ssh_key secret.
+      Set ooniapi_gateway_deploy_key_aws_profile for {{ inventory_hostname }}
+      to have the deploy key checked (and created) in AWS, or set
+      ooniapi_gateway_deploy_ssh_public_key to its public half.
+  when: not ansible_check_mode
 
 - name: Create the deploy user
   ansible.builtin.user:
@@ -21,6 +57,7 @@
     user: "{{ ooniapi_gateway_deploy_user }}"
     key: "{{ ooniapi_gateway_deploy_ssh_public_key }}"
     exclusive: true
+  when: ooniapi_gateway_deploy_ssh_public_key | length > 0
 
 - name: Read the SSH server's AllowUsers
   ansible.builtin.command: /usr/sbin/sshd -T

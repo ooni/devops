@@ -35,11 +35,10 @@ ssl_domains:
 ooniapi_gateway_cert_ready: false
 
 # The deploy jobs log in with the private key in dev's
-# oonidevops/ooniapi/deploy_ssh_key secret (eu-central-1); its public half is
-# in the SSM parameter below. To rotate the pair:
-#   ssh-keygen -t ed25519 -N '' -C ooniapi-deploy-dev -f deploy_dev
-#   aws --profile oonidevops_user_dev --region eu-central-1 secretsmanager put-secret-value \
-#     --secret-id oonidevops/ooniapi/deploy_ssh_key --secret-string file://deploy_dev
-#   aws --profile oonidevops_user_dev --region eu-central-1 ssm put-parameter --overwrite \
-#     --name /oonidevops/ooniapi/deploy_ssh_public_key --type String --value "$(cat deploy_dev.pub)"
-ooniapi_gateway_deploy_ssh_public_key: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/ooniapi/deploy_ssh_public_key', profile='oonidevops_user_dev', region='eu-central-1') }}"
+# oonidevops/ooniapi/deploy_ssh_key secret (eu-central-1), its public half is
+# in /oonidevops/ooniapi/deploy_ssh_public_key. The role generates the pair
+# there if there is none yet. To rotate it, then run the role again:
+#   python3 roles/ooniapi_gateway/files/ensure_deploy_key.py \
+#     --profile oonidevops_user_dev --comment ooniapi-deploy-dev --rotate
+ooniapi_gateway_deploy_key_aws_profile: oonidevops_user_dev
+ooniapi_gateway_deploy_key_comment: ooniapi-deploy-dev

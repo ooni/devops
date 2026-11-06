@@ -99,9 +99,18 @@ ooniapi_gateway_nginx_user: www-data
 # Terraform module.
 ooniapi_gateway_deploy_user: deploy
 
-# Public half of the key whose private half is in the environment's
-# oonidevops/ooniapi/deploy_ssh_key secret, which the deploy job logs in
-# with. No default: set per host once that key pair exists.
+# The key the deploy job logs in with: its private half is in the
+# environment's Secrets Manager secret, which Terraform creates
+# (aws_secretsmanager_secret.ooniapi_deploy_ssh_key), its public half in an
+# SSM parameter. With an AWS profile set, the role checks both on the
+# controller and generates the key if there is none yet
+# (files/ensure_deploy_key.py, which needs boto3 next to Ansible), then
+# authorizes it. Without one, set ooniapi_gateway_deploy_ssh_public_key.
+ooniapi_gateway_deploy_key_aws_profile: ""
+ooniapi_gateway_deploy_key_aws_region: eu-central-1
+ooniapi_gateway_deploy_key_secret_id: oonidevops/ooniapi/deploy_ssh_key
+ooniapi_gateway_deploy_key_ssm_parameter: /oonidevops/ooniapi/deploy_ssh_public_key
+ooniapi_gateway_deploy_key_comment: ooniapi-deploy
 ooniapi_gateway_deploy_ssh_public_key: ""
 
 # Private directory the deploy job scp's files into before they're

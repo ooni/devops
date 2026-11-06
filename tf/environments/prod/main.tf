@@ -364,8 +364,9 @@ resource "aws_secretsmanager_secret_version" "oonipg_url" {
 # }
 #
 # Shared by every service's blue/green deploy job. The private key itself is
-# generated and rotated out-of-band (see the deploy README); Terraform only
-# owns the secret container, not its value.
+# generated and rotated by Ansible (roles/ooniapi_gateway,
+# files/ensure_deploy_key.py), which also puts its public half in SSM;
+# Terraform only owns the secret container, not its value.
 # resource "aws_secretsmanager_secret" "ooniapi_deploy_ssh_key" {
 #   name = "oonidevops/ooniapi/deploy_ssh_key"
 #   tags = local.tags
