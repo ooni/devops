@@ -85,6 +85,27 @@ clickhouse_config:
   format_schema_path: /var/lib/clickhouse/format_schemas/
   # disable_internal_dns_cache: 1
 
+# Keep on-disk formats readable by the previous version, for rollback (#437, #477)
+clickhouse_version_settings:
+  - since: "25.8"
+    merge_tree:
+      write_marks_for_substreams_in_compact_parts: 0
+  - since: "26.3"
+    merge_tree:
+      serialization_info_version: basic
+      string_serialization_version: single_stream
+      propagate_types_serialization_versions_to_nested_types: 0
+  - since: "26.6"
+    server:
+      enable_webterminal: "false"
+  - since: "26.8"
+    merge_tree:
+      packed_skip_index_max_bytes: 0
+    keeper_coordination:
+      write_snapshot_version: 6
+    server:
+      asynchronous_metrics_key_values_mode: both
+
 clickhouse_keeper:
   tcp_port: 9181
   log_storage_path: /var/lib/clickhouse/coordination/log
@@ -176,6 +197,9 @@ clickhouse_default_profiles:
     use_uncompressed_cache: 0
     load_balancing: random
     max_partitions_per_insert_block: 100
+    # pin pre-26.3 defaults (#477)
+    async_insert: 0
+    deduplicate_blocks_in_dependent_materialized_views: 0
   readonly:
     readonly: 1
     # 1 GB
@@ -183,6 +207,8 @@ clickhouse_default_profiles:
   write:
     readonly: 0
     max_memory_usage: 61001001000
+    async_insert: 0
+    deduplicate_blocks_in_dependent_materialized_views: 0
   admin:
     readonly: 0
 
