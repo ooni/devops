@@ -103,14 +103,27 @@ server {
   proxy_no_cache $http_authorization;
   add_header X-Cache-Status $upstream_cache_status always;
 
-{% set remote_upstreams = {'testlists': 'https://' ~ ooniapi_gateway_testlists_upstream} if ooniapi_gateway_testlists_upstream else {} %}
+{% set remote_upstreams = {'testlists': ooniapi_gateway_testlists_upstream} if ooniapi_gateway_testlists_upstream else {} %}
+{% if remote_upstreams %}
+  # The services still on AWS, proxied cross-cloud. Their names are resolved
+  # again as their addresses change (an ALB's do; a name in proxy_pass is
+  # resolved only when the config loads), with the host's nameservers, and
+  # their certificates are checked against those names: the requests carry
+  # users' tokens across the internet.
+  resolver {% for ns in ansible_facts['dns']['nameservers'] %}{{ '[' ~ ns ~ ']' if ':' in ns else ns }} {% endfor %}valid=60s;
+  proxy_ssl_server_name on;
+  proxy_ssl_verify on;
+  proxy_ssl_verify_depth 3;
+  proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+{% endif %}
   ## --- generated from routes.yaml, see tasks/main.yml ---
 {% for l in ooniapi_gateway_locations %}
 {% if l.service in service_names %}
   location {{ l.match }} {{ l.path }} { proxy_pass http://{{ l.service }};{% if l.cache %} proxy_cache ooniapi_{{ l.cache }}; proxy_cache_key "$ooniapi_cache_version_{{ l.service }}|$http_origin|$scheme$host$request_uri";{% endif %} } # {{ l.route }}
 {% elif l.service in remote_upstreams %}
   # {{ l.service }} is not yet migrated off AWS, proxied cross-cloud until it is
-  location {{ l.match }} {{ l.path }} { proxy_pass {{ remote_upstreams[l.service] }}; } # {{ l.route }}
+  location {{ l.match }} {{ l.path }} { set $ooniapi_remote_{{ l.service }} "{{ remote_upstreams[l.service] }}"; proxy_pass https://$ooniapi_remote_{{ l.service }}; } # {{ l.route }}
 {% endif %}
 {% endfor %}
 
