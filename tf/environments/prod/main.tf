@@ -225,6 +225,20 @@ module "ooniapi_user" {
 }
 
 
+# GitHub Actions OIDC identity provider. 
+# It lets ooni/* GitHub workflows assume IAM roles via OIDC with no
+# long-lived access keys.
+resource "aws_iam_openid_connect_provider" "github_actions" {
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+  thumbprint_list = [
+    "6938fd4d98bab03faadb97b34396831e3780aea1",
+    "1c58a3a8518e8759bf075b76b750d4f2df264fcd",
+  ]
+
+  tags = local.tags
+}
+
 ### Configuration common to all services
 
 data "aws_ssm_parameter" "jwt_secret" {
@@ -391,6 +405,16 @@ module "geoip_bucket" {
   object_lock_enabled = false
 }
 
+module "builds_bucket" {
+  source = "../../modules/s3_bucket"
+
+  bucket_name         = "software-update-builds"
+  public_read         = true
+  create_iam_user     = true
+  versioning_enabled  = true
+  object_lock_enabled = false
+}
+
 resource "random_id" "artifact_id" {
   byte_length = 4
 }
@@ -413,6 +437,61 @@ resource "aws_s3_bucket" "oonith_codepipeline_bucket" {
 
 resource "aws_s3_bucket" "ooni_private_config_bucket" {
   bucket = "ooni-config-${var.aws_region}-${random_id.artifact_id.hex}"
+}
+
+resource "aws_iam_role" "ooni_private_config_bucket_oidc_role" {
+  name = "ooni-private-config-bucket-oidc-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Principal = { Federated = aws_iam_openid_connect_provider.github_actions.arn }
+        Action    = "sts:AssumeRoleWithWebIdentity"
+        Condition = {
+          StringEquals = {
+            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+          }
+          StringLike = {
+            "token.actions.githubusercontent.com:sub" = [
+              "repo:ooni/probe-cli:ref:refs/tags/v*",
+              "repo:ooni/probe-cli:ref:refs/heads/fullbuild",
+              "repo:ooni/probe-cli:ref:refs/heads/master",
+            ]
+          }
+        }
+      }
+    ]
+  })
+
+  tags = local.tags
+}
+
+resource "aws_iam_role_policy" "ooni_private_config_experiments_write" {
+  name = "ooni-private-config-bucket-role-policy"
+  role = aws_iam_role.ooni_private_config_bucket_oidc_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ListSchemasPrefix"
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = aws_s3_bucket.ooni_private_config_bucket.arn
+        Condition = {
+          StringLike = { "s3:prefix" = ["experiments/*"] }
+        }
+      },
+      {
+        Sid      = "WriteSchemaObjects"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:DeleteObject"]
+        Resource = "${aws_s3_bucket.ooni_private_config_bucket.arn}/experiments/*"
+      }
+    ]
+  })
 }
 
 
@@ -555,7 +634,7 @@ module "ooniapi_reverseproxy_deployer" {
   repo                    = "ooni/backend"
   branch_name             = "master"
   environment             = local.environment
-  trigger_path            = "ooniapi/services/reverseproxy/**"
+  trigger_paths           = ["ooniapi/services/reverseproxy/**"]
   buildspec_path          = "ooniapi/services/reverseproxy/buildspec.yml"
   codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
 
@@ -944,41 +1023,38 @@ resource "aws_security_group_rule" "elasticache_sg_rule" {
 #### OONI Probe service
 
 # For accessing the s3 bucket
-resource "aws_iam_role_policy" "ooniprobe_role" {
-  name = "${local.name}-task-role"
-  role = module.ooniapi_cluster.container_host_role.name
-
-  policy = <<EOF
-{
-	"Version": "2012-10-17",
-	"Statement": [
-		{
-			"Sid": "",
-			"Effect": "Allow",
-			"Action": "s3:PutObject",
-			"Resource": "${aws_s3_bucket.ooniprobe_failed_reports.arn}/*"
-			},
-		{
-			"Sid": "",
-			"Effect": "Allow",
-			"Action": "s3:GetObject",
-			"Resource": "${aws_s3_bucket.ooni_private_config_bucket.arn}/*"
-		},
-		{
-    		"Sid": "",
-    		"Effect": "Allow",
-    		"Action": "s3:GetObject",
-    		"Resource": "${aws_s3_bucket.anoncred_manifests.arn}/*"
-		},
-		{
-    		"Sid": "",
-    		"Effect": "Allow",
-    		"Action": "s3:ListBucket",
-    		"Resource": "${aws_s3_bucket.anoncred_manifests.arn}/*"
-		}
-	]
-}
-EOF
+# The S3 objects ooniprobe reads and writes: failed reports, its private
+# config, and the anonymous credentials manifests
+locals {
+  ooniprobe_s3_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = ""
+        Effect   = "Allow"
+        Action   = "s3:PutObject"
+        Resource = "${aws_s3_bucket.ooniprobe_failed_reports.arn}/*"
+      },
+      {
+        Sid      = ""
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.ooni_private_config_bucket.arn}/*"
+      },
+      {
+        Sid      = ""
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.anoncred_manifests.arn}/*"
+      },
+      {
+        Sid      = ""
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = "${aws_s3_bucket.anoncred_manifests.arn}/*"
+      },
+    ]
+  })
 }
 
 module "ooniapi_ooniprobe_deployer" {
@@ -993,7 +1069,7 @@ module "ooniapi_ooniprobe_deployer" {
   repo                    = "ooni/backend"
   branch_name             = "master"
   environment             = local.environment
-  trigger_path            = "ooniapi/services/ooniprobe/**"
+  trigger_paths           = ["ooniapi/services/ooniprobe/**", "ooniapi/common/**"]
   buildspec_path          = "ooniapi/services/ooniprobe/buildspec.yml"
   codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
 
@@ -1026,6 +1102,8 @@ module "ooniapi_ooniprobe_deployer" {
 
 module "ooniapi_ooniprobe" {
   source = "../../modules/ooniapi_service"
+
+  task_role_policy = local.ooniprobe_s3_policy
 
   # First run should be set on first run to bootstrap the task definition
   #first_run = true
@@ -1067,7 +1145,7 @@ module "ooniapi_ooniprobe" {
   ]
 
   use_autoscaling       = false
-  service_desired_count = 4
+  service_desired_count = 3
   # max_desired_count     = 8
   # autoscale_policies = [
   #   {
@@ -1088,6 +1166,8 @@ module "ooniapi_ooniprobe" {
 # version.
 module "ooniapi_ooniprobe_legacy" {
   source = "../../modules/ooniapi_service"
+
+  task_role_policy = local.ooniprobe_s3_policy
 
   # First run should be set on first run to bootstrap the task definition
   # first_run = true
@@ -1128,7 +1208,7 @@ module "ooniapi_ooniprobe_legacy" {
   ]
 
   use_autoscaling       = false
-  service_desired_count = 1
+  service_desired_count = 2
 
   tags = merge(
     local.tags,
@@ -1221,7 +1301,7 @@ module "fastpath_builder" {
   branch_name             = "master"
   environment             = local.environment
   buildspec_path          = "fastpath/buildspec.yml"
-  trigger_path            = "fastpath/**"
+  trigger_paths           = ["fastpath/**"]
   codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
 
   codepipeline_bucket = aws_s3_bucket.ooniapi_codepipeline_bucket.bucket
@@ -1275,7 +1355,7 @@ module "reuploader_builder" {
   branch_name             = "master"
   environment             = local.environment
   buildspec_path          = "reuploader/buildspec.yml"
-  trigger_path            = "reuploader/**"
+  trigger_paths           = ["reuploader/**"]
   codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
 
   codepipeline_bucket = aws_s3_bucket.ooniapi_codepipeline_bucket.bucket
@@ -1366,7 +1446,7 @@ module "ooniapi_oonirun_deployer" {
   repo                    = "ooni/backend"
   branch_name             = "master"
   environment             = local.environment
-  trigger_path            = "ooniapi/services/oonirun/**"
+  trigger_paths           = ["ooniapi/services/oonirun/**", "ooniapi/common/**"]
   buildspec_path          = "ooniapi/services/oonirun/buildspec.yml"
   codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
 
@@ -1430,7 +1510,7 @@ module "ooniapi_oonifindings_deployer" {
   repo                    = "ooni/backend"
   branch_name             = "master"
   environment             = local.environment
-  trigger_path            = "ooniapi/services/oonifindings/**"
+  trigger_paths           = ["ooniapi/services/oonifindings/**", "ooniapi/common/**"]
   buildspec_path          = "ooniapi/services/oonifindings/buildspec.yml"
   codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
 
@@ -1494,7 +1574,7 @@ module "ooniapi_ooniauth_deployer" {
   repo                    = "ooni/backend"
   branch_name             = "master"
   environment             = local.environment
-  trigger_path            = "ooniapi/services/ooniauth/**"
+  trigger_paths           = ["ooniapi/services/ooniauth/**", "ooniapi/common/**"]
   buildspec_path          = "ooniapi/services/ooniauth/buildspec.yml"
   codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
 
@@ -1543,7 +1623,6 @@ module "ooniapi_ooniauth" {
   service_desired_count = 2
 
   task_secrets = {
-    POSTGRESQL_URL              = data.aws_ssm_parameter.oonipg_url.arn
     JWT_ENCRYPTION_KEY          = data.aws_ssm_parameter.jwt_secret.arn
     PROMETHEUS_METRICS_PASSWORD = data.aws_ssm_parameter.prometheus_metrics_password.arn
     ACCOUNT_ID_HASHING_KEY      = data.aws_ssm_parameter.account_id_hashing_key.arn
@@ -1563,6 +1642,7 @@ module "ooniapi_ooniauth" {
       "norbel@ooni.org",
       "maria@ooni.org",
       "admin+dev@ooni.org",
+      "aaron@openobservatory.org",
       "luis@openobservatory.org",
       "contact@openobservatory.org"
     ])
@@ -1592,7 +1672,7 @@ module "ooniapi_oonimeasurements_deployer" {
   repo                    = "ooni/backend"
   branch_name             = "master"
   environment             = local.environment
-  trigger_path            = "ooniapi/services/oonimeasurements/**"
+  trigger_paths           = ["ooniapi/services/oonimeasurements/**", "ooniapi/common/**"]
   buildspec_path          = "ooniapi/services/oonimeasurements/buildspec.yml"
   codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
 
@@ -1640,7 +1720,6 @@ module "ooniapi_oonimeasurements" {
   # ecs_cluster_id           = module.ooniapi_cluster.cluster_id
 
   task_secrets = {
-    POSTGRESQL_URL              = data.aws_ssm_parameter.oonipg_url.arn
     JWT_ENCRYPTION_KEY          = data.aws_ssm_parameter.jwt_secret.arn
     PROMETHEUS_METRICS_PASSWORD = data.aws_ssm_parameter.prometheus_metrics_password.arn
     CLICKHOUSE_URL              = data.aws_ssm_parameter.clickhouse_oonimeasurements_url.arn
@@ -1761,7 +1840,7 @@ module "testlists_builder" {
   branch_name             = "master"
   environment             = local.environment
   buildspec_path          = "ooniapi/services/testlists/buildspec.yml"
-  trigger_path            = "ooniapi/services/testlists/**"
+  trigger_paths           = ["ooniapi/services/testlists/**", "ooniapi/common/**"]
   codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
 
   codepipeline_bucket = aws_s3_bucket.ooniapi_codepipeline_bucket.bucket
