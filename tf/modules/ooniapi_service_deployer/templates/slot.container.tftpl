@@ -7,7 +7,12 @@ Description=OONI API ${service_name}, slot ${slot}
 [Container]
 ContainerName=${service_name}-${slot}
 Image=docker.io/ooni/api-${service_name}:__IMAGE_TAG__
-Pull=always
+# Pull only an image the host doesn't have. Image tags are <date>-<sha> and
+# never reused, so a deploy's new tag is always pulled, while a reboot or a
+# crash restart starts from the local image: with Pull=always either would
+# fail when Docker Hub is down or rate limits us, and a crash loop would pull
+# on every restart.
+Pull=missing
 Network=${network_name}.network
 PublishPort=127.0.0.1:${host_port}:${container_port}
 # root in the container is an unprivileged host user, in a UID range of its own

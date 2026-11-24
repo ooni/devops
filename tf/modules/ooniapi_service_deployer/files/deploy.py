@@ -149,7 +149,7 @@ def deploy_host(host, ctx):
         f" && rm -f {STAGING_DIR}/{unit_file}")
 
     # Quadlet regenerates the slot's service from its unit on daemon-reload;
-    # the restart pulls the image (Pull=always)
+    # the restart pulls the new tag (Pull=missing: the host doesn't have it)
     ssh(user, host, "sudo systemctl daemon-reload")
     ssh(user, host, f"sudo systemctl restart {service}-{target_slot}.service")
 
