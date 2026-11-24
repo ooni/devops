@@ -67,7 +67,11 @@ server {
   proxy_http_version 1.1;
   proxy_set_header Host $http_host;
   proxy_set_header X-Real-IP $remote_addr;
-  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  # the address the request came from, alone: with $proxy_add_x_forwarded_for
+  # a client's own X-Forwarded-For entries would come first, and the services
+  # take the first entry as the client's address (rate limits, probe
+  # geolocation). Nothing is in front of the gateway.
+  proxy_set_header X-Forwarded-For $remote_addr;
   proxy_set_header X-Forwarded-Proto $scheme;
   proxy_read_timeout 900;
 
@@ -129,7 +133,11 @@ server {
   proxy_http_version 1.1;
   proxy_set_header Host $http_host;
   proxy_set_header X-Real-IP $remote_addr;
-  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  # the address the request came from, alone: with $proxy_add_x_forwarded_for
+  # a client's own X-Forwarded-For entries would come first, and the services
+  # take the first entry as the client's address (rate limits, probe
+  # geolocation). Nothing is in front of the gateway.
+  proxy_set_header X-Forwarded-For $remote_addr;
   proxy_set_header X-Forwarded-Proto $scheme;
   proxy_read_timeout 900;
 
