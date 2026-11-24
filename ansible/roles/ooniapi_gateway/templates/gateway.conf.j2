@@ -54,6 +54,15 @@ map $remote_addr $ooniapi_gateway_remote_addr_anon {
 log_format ooniapi_gateway_fmt '$ooniapi_gateway_remote_addr_anon $upstream_cache_status [$time_local] '
     '"$request" $status $body_bytes_sent rt:$request_time "$http_referer" "$http_user_agent"';
 
+# oonimeasurements answers okhttp clients (old OONI Probe Android) on
+# /api/v1/measurements with a stub list (ooni/probe#1034): neither the stub
+# nor the real list may be served from the other's cache, so those requests
+# skip it
+map "$http_user_agent|$uri" $ooniapi_gateway_skip_cache {
+  "~^okhttp[^|]*\|/api/v1/measurements$"  1;
+  default                                  "";
+}
+
 # response caches, see ooniapi_gateway_cache_zones in defaults/main.yml
 {% for name, zone in ooniapi_gateway_cache_zones.items() %}
 proxy_cache_path {{ ooniapi_gateway_cache_dir }}/{{ name }} levels=1:2 keys_zone=ooniapi_{{ name }}:{{ zone.keys_zone }}
@@ -84,7 +93,8 @@ server {
   # routes.yaml (proxy_cache is off elsewhere). Responses are cached as long
   # as their Cache-Control allows (nginx skips no-cache, private, max-age=0
   # and those setting cookies), or ooniapi_gateway_cache_default_valid
-  # without one. Requests with credentials never use the cache. Each cached
+  # without one. Requests with credentials never use the cache, nor
+  # okhttp ones for /api/v1/measurements (see $ooniapi_gateway_skip_cache). Each cached
   # location keys on its service's $ooniapi_cache_version_<service>, the
   # image tag its blue/green deploy writes to <service>-upstream.conf, so a
   # deploy invalidates that service's responses, and only those. The key
@@ -99,8 +109,8 @@ server {
   proxy_cache_lock_timeout 30s;
   proxy_cache_lock_age 30s;
   proxy_cache_use_stale error timeout invalid_header updating;
-  proxy_cache_bypass $http_authorization;
-  proxy_no_cache $http_authorization;
+  proxy_cache_bypass $http_authorization $ooniapi_gateway_skip_cache;
+  proxy_no_cache $http_authorization $ooniapi_gateway_skip_cache;
   add_header X-Cache-Status $upstream_cache_status always;
 
 {% set remote_upstreams = {'testlists': ooniapi_gateway_testlists_upstream} if ooniapi_gateway_testlists_upstream else {} %}
