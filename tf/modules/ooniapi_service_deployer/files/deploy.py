@@ -22,8 +22,14 @@ import sys
 import tempfile
 import time
 
+# The hosts' keys, from SSM (see known_hosts below): a fresh CodeBuild
+# container has none, and accept-new would trust whatever answered, then
+# send it every secret of the service
+KNOWN_HOSTS = "/tmp/deploy_known_hosts"
+
 SSH_OPTS = [
-    "-o", "StrictHostKeyChecking=accept-new",
+    "-o", "StrictHostKeyChecking=yes",
+    "-o", f"UserKnownHostsFile={KNOWN_HOSTS}",
     "-o", "ConnectTimeout=10",
     "-i", "/tmp/deploy_key",
 ]
@@ -85,6 +91,25 @@ def secretsmanager_get(secret_arn):
          "--query", "SecretString", "--output", "text"],
         capture_output=True,
     ).stdout
+
+
+def known_hosts(hosts, prefix):
+    """known_hosts lines for hosts, from the SSM parameters the
+    ooniapi_gateway role publishes each host's keys to"""
+    lines = []
+    for host in hosts:
+        name = f"{prefix}{host}"
+        try:
+            value = run(["aws", "ssm", "get-parameter", "--name", name, "--query", "Parameter.Value",
+                         "--output", "text"], capture_output=True).stdout
+        except subprocess.CalledProcessError as e:
+            sys.exit(f"can't read {host}'s SSH host keys from SSM parameter {name}: {e.stderr.strip()}."
+                     " The ooniapi_gateway role publishes them: run it for that host")
+        entries = [l.strip() for l in value.splitlines() if l.strip()]
+        if not entries or any(l.split()[0] != host for l in entries):
+            sys.exit(f"SSM parameter {name} doesn't hold known_hosts lines for {host}")
+        lines += entries
+    return "".join(f"{l}\n" for l in lines)
 
 
 def write_tmp(name, content, mode=0o644):
@@ -261,6 +286,8 @@ def main():
     hosts = [require_env("DEPLOY_HOST_PRIMARY")]
     if os.environ.get("DEPLOY_HOST_SECONDARY"):
         hosts.append(os.environ["DEPLOY_HOST_SECONDARY"])
+    with open(KNOWN_HOSTS, "w") as f:
+        f.write(known_hosts(hosts, require_env("DEPLOY_HOST_KEYS_PARAMETER_PREFIX")))
     for host in hosts:
         deploy_host(host, ctx)
 

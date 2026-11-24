@@ -45,6 +45,34 @@
       ooniapi_gateway_deploy_ssh_public_key to its public half.
   when: not ansible_check_mode
 
+# The deploy jobs check this host's key against what's published here
+# (files/publish_host_keys.py): the keys from the host's facts, read over this
+# play's connection, one known_hosts line each, named as the jobs reach it
+- name: Publish the host's SSH keys for the deploy jobs
+  ansible.builtin.command:
+    argv: "{{ ooniapi_gateway_host_keys_argv + (['--dry-run'] if ansible_check_mode else []) }}"
+  vars:
+    ooniapi_gateway_host_keys_argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/publish_host_keys.py"
+      - --profile
+      - "{{ ooniapi_gateway_deploy_key_aws_profile }}"
+      - --region
+      - "{{ ooniapi_gateway_deploy_key_aws_region }}"
+      - --parameter
+      - "{{ ooniapi_gateway_deploy_host_keys_ssm_prefix }}{{ inventory_hostname }}"
+      - --known-hosts
+      - |-
+        {% for t, keytype in {'ed25519': 'ssh-ed25519', 'ecdsa': 'ecdsa-sha2-nistp256', 'rsa': 'ssh-rsa'}.items() if ('ssh_host_key_' ~ t ~ '_public') in ansible_facts %}
+        {{ inventory_hostname }} {{ ansible_facts.get('ssh_host_key_' ~ t ~ '_public_keytype', keytype) }} {{ ansible_facts['ssh_host_key_' ~ t ~ '_public'] }}
+        {% endfor %}
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  register: ooniapi_gateway_host_keys
+  changed_when: (ooniapi_gateway_host_keys.stdout | from_json).changed
+  when: ooniapi_gateway_deploy_key_aws_profile | length > 0
+
 - name: Create the deploy user
   ansible.builtin.user:
     name: "{{ ooniapi_gateway_deploy_user }}"

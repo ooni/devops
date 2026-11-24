@@ -112,6 +112,11 @@ ooniapi_gateway_deploy_key_secret_id: oonidevops/ooniapi/deploy_ssh_key
 ooniapi_gateway_deploy_key_ssm_parameter: /oonidevops/ooniapi/deploy_ssh_public_key
 ooniapi_gateway_deploy_key_comment: ooniapi-deploy
 ooniapi_gateway_deploy_ssh_public_key: ""
+# Where the role publishes each host's SSH keys for the deploy jobs, which
+# accept no other (files/publish_host_keys.py): this prefix and the
+# inventory hostname. Must match deploy_host_keys_parameter_prefix in
+# tf/modules/ooniapi_service_deployer. Needs the AWS profile above.
+ooniapi_gateway_deploy_host_keys_ssm_prefix: /oonidevops/ooniapi/deploy_host_keys/
 
 # Private directory the deploy job scp's files into before they're
 # moved/installed into place. Must match STAGING_DIR in

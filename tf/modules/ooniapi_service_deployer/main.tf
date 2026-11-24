@@ -265,6 +265,12 @@ resource "aws_iam_policy" "deploy" {
           var.deploy_ssh_key_secret_arn,
           var.service_secrets_arn
         ]
+      },
+      {
+        # the hosts' SSH keys, to check them before logging in
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter"]
+        Resource = ["arn:aws:ssm:${var.aws_region}:${local.account_id}:parameter${var.deploy_host_keys_parameter_prefix}*"]
       }
     ]
   })
@@ -360,6 +366,10 @@ resource "aws_codebuild_project" "deploy" {
     environment_variable {
       name  = "DEPLOY_SSH_KEY_SECRET_ARN"
       value = var.deploy_ssh_key_secret_arn
+    }
+    environment_variable {
+      name  = "DEPLOY_HOST_KEYS_PARAMETER_PREFIX"
+      value = var.deploy_host_keys_parameter_prefix
     }
     environment_variable {
       name  = "HEALTH_CHECK_TIMEOUT"

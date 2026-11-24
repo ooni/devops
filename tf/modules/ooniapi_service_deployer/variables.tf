@@ -139,6 +139,12 @@ variable "deploy_ssh_key_secret_arn" {
   default     = null
 }
 
+variable "deploy_host_keys_parameter_prefix" {
+  description = "SSM parameters holding each deploy host's SSH host keys (known_hosts lines): this prefix and the host's name, as roles/ooniapi_gateway publishes them (ooniapi_gateway_deploy_host_keys_ssm_prefix). The deploy job accepts no other host key."
+  type        = string
+  default     = "/oonidevops/ooniapi/deploy_host_keys/"
+}
+
 variable "deploy_host_primary" {
   description = "Hostname/IP of the primary dedicated host to deploy to. Required when deploy_mode is \"blue_green\" or \"both\"."
   type        = string
