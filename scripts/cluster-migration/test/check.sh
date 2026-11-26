@@ -27,7 +27,7 @@ done
 # each table's definition and Keeper path, with the database name and UUIDs blanked
 snapshot() {
     q -q "
-        SELECT t.name,
+        SELECT replaceRegexpAll(t.name, '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', '<uuid>'),
                replaceAll(replaceAll(replaceRegexpAll(t.create_table_query, '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', '<uuid>'),
                           '$1.', '<db>.'), '/$1/', '/<db>/'),
                replaceAll(r.zookeeper_path, '/$1/', '/<db>/')
