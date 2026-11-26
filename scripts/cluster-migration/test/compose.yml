@@ -2,7 +2,7 @@
 name: cluster-schema-check
 services:
   clickhouse:
-    image: docker.io/clickhouse/clickhouse-server:24.8.6.70
+    image: docker.io/clickhouse/clickhouse-server:25.3.14.14
     hostname: clickhouse
     environment: {CLICKHOUSE_USER: admin, CLICKHOUSE_PASSWORD: admin}
     volumes:
