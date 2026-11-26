@@ -7,8 +7,6 @@
 -- production's replicas.
 -- Where the replicas differ, this is the definition of the replica that holds the data:
 --   fastpath: data1 and data3 (data2 alone has deduplicate_merge_projection_mode = 'rebuild')
--- changepoint_label is not replicated: ON CLUSTER creates an empty local table on each node, as
--- production has it.
 -- Not included: the updaters' *_tmp tables (recreated on every run), msmt_feedback_old (superseded by
 -- msmt_feedback) and session_expunge (unused since backend #972).
 
@@ -86,7 +84,7 @@ CREATE TABLE IF NOT EXISTS changepoint_label ON CLUSTER oonidata_cluster
     `last_block_time` Nullable(DateTime64(3, 'UTC')),
     `first_ok_time` Nullable(DateTime64(3, 'UTC'))
 )
-ENGINE = MergeTree
+ENGINE = ReplicatedMergeTree('/clickhouse/{cluster}/tables/{database}/changepoint_label/{shard}', '{replica}')
 ORDER BY (changepoint_id, created_at, id)
 SETTINGS index_granularity = 8192;
 
