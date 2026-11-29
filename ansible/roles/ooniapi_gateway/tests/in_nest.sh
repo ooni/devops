@@ -260,10 +260,8 @@ ssh-keygen -q -t ed25519 -N '' -f "$WORK/other_host_key"
 echo "$HOST $(cut -d' ' -f1,2 "$WORK/other_host_key.pub")" > "$FAKE/ssm/test/host_keys/$HOST"
 before=$(stat -c %Y "$UPSTREAM")
 check_ne "deploy fails" 0 "$(deploy test-v4 6)"
-# deploy.py captures this ssh call's stderr, so the log shows only ssh's status
-check_log "ssh refuses the host" "$WORK/deploy-6.log" "returned non-zero exit status 255"
-check "ssh itself says why" 1 "$(runuser -u "$CODEBUILD_USER" -- ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/tmp/deploy_known_hosts \
-    -i /tmp/deploy_key "deploy@$HOST" true 2>&1 | grep -c 'Host key verification failed')"
+# ssh's own reason, in the job's log
+check_log "the log says why: ssh refused the host" "$WORK/deploy-6.log" "Host key verification failed"
 check "upstream untouched" "$before" "$(stat -c %Y "$UPSTREAM")"
 check "no env file sent" "" "$(ls -A $STAGING)"
 
@@ -271,6 +269,7 @@ echo "== 7. no host keys published: the deploy says to run the role"
 rm -f "$FAKE/ssm/test/host_keys/$HOST"
 check_ne "deploy fails" 0 "$(deploy test-v4 7)"
 check_log "says to run the role" "$WORK/deploy-7.log" "run it for that host"
+check_log "the log has aws's error" "$WORK/deploy-7.log" "parameter /test/host_keys/$HOST not found"
 echo "$host_keys" > "$FAKE/ssm/test/host_keys/$HOST"
 
 echo "== 8. after all that, a deploy still works (test-v4)"

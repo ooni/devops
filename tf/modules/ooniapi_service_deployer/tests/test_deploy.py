@@ -170,14 +170,30 @@ class TestEnvFile(unittest.TestCase):
                 deploy.env_file(secrets)
 
 
+class TestRunOutput(unittest.TestCase):
+    def test_returns_stdout_and_leaves_stderr_to_the_log(self):
+        # a failing command's stderr must reach the job log, not be captured
+        # and lost (ssh's "Host key verification failed" was)
+        with mock.patch.object(deploy.subprocess, "run", wraps=subprocess.run) as spy:
+            self.assertEqual(deploy.run_output(["sh", "-c", "echo out; echo err >&2"]), "out\n")
+        kwargs = spy.call_args.kwargs
+        self.assertEqual(kwargs.get("stdout"), subprocess.PIPE)
+        self.assertNotIn("stderr", kwargs)
+        self.assertNotIn("capture_output", kwargs)
+
+    def test_a_failure_raises(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            deploy.run_output(["sh", "-c", "exit 255"])
+
+
 class TestKnownHosts(unittest.TestCase):
     def known_hosts(self, hosts, params):
-        def run(cmd, **kw):
+        def run_output(cmd):
             name = cmd[cmd.index("--name") + 1]
             if name not in params:
-                raise subprocess.CalledProcessError(254, cmd, stderr="An error occurred (ParameterNotFound)\n")
-            return types.SimpleNamespace(stdout=params[name])
-        with mock.patch.object(deploy, "run", run):
+                raise subprocess.CalledProcessError(254, cmd)
+            return params[name]
+        with mock.patch.object(deploy, "run_output", run_output):
             return deploy.known_hosts(hosts, "/keys/")
 
     def test_each_hosts_lines(self):

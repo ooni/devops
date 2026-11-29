@@ -57,12 +57,20 @@ def run(cmd, **kwargs):
     return subprocess.run(cmd, check=True, text=True, **kwargs)
 
 
+def run_output(cmd):
+    """run(), returning its stdout. Only stdout is captured: stderr goes to
+    the job's log as it is written, so a failure says why (ssh's "Host key
+    verification failed", aws's error) instead of only its exit status. The
+    output itself (a secret, for one) is never logged."""
+    return run(cmd, stdout=subprocess.PIPE).stdout
+
+
 def ssh(user, host, remote_cmd):
     return run(["ssh", *SSH_OPTS, f"{user}@{host}", remote_cmd])
 
 
 def ssh_output(user, host, remote_cmd):
-    return run(["ssh", *SSH_OPTS, f"{user}@{host}", remote_cmd], capture_output=True).stdout
+    return run_output(["ssh", *SSH_OPTS, f"{user}@{host}", remote_cmd])
 
 
 def ssh_succeeds(user, host, remote_cmd):
@@ -86,11 +94,10 @@ def s3_fetch(bucket, key):
 
 
 def secretsmanager_get(secret_arn):
-    return run(
+    return run_output(
         ["aws", "secretsmanager", "get-secret-value", "--secret-id", secret_arn,
          "--query", "SecretString", "--output", "text"],
-        capture_output=True,
-    ).stdout
+    )
 
 
 def known_hosts(hosts, prefix):
@@ -100,10 +107,11 @@ def known_hosts(hosts, prefix):
     for host in hosts:
         name = f"{prefix}{host}"
         try:
-            value = run(["aws", "ssm", "get-parameter", "--name", name, "--query", "Parameter.Value",
-                         "--output", "text"], capture_output=True).stdout
-        except subprocess.CalledProcessError as e:
-            sys.exit(f"can't read {host}'s SSH host keys from SSM parameter {name}: {e.stderr.strip()}."
+            value = run_output(["aws", "ssm", "get-parameter", "--name", name, "--query", "Parameter.Value",
+                                "--output", "text"])
+        except subprocess.CalledProcessError:
+            # aws's own error is in the log just above
+            sys.exit(f"can't read {host}'s SSH host keys from SSM parameter {name}."
                      " The ooniapi_gateway role publishes them: run it for that host")
         entries = [l.strip() for l in value.splitlines() if l.strip()]
         if not entries or any(l.split()[0] != host for l in entries):
@@ -248,6 +256,10 @@ def deploy_host(host, ctx):
                      " the nginx config is broken independently of this deploy, fix it before reloading nginx")
         sys.exit(f"{service} on {host}: nginx -t failed with slot {target_slot}'s upstream; restored slot"
                  f" {active_slot}'s, which is still serving. Aborting deploy")
+    # The reload returns before nginx's new workers take over: for a moment
+    # old workers still send requests to the previous slot, which is why it
+    # stays up. On a service's first deploy that slot has never run, so
+    # those few requests get a 502 (seen in roles/ooniapi_gateway/tests).
     ssh(user, host, "sudo systemctl reload nginx")
     # for people looking at the host; deploys go by the upstream file
     ssh(user, host, f"echo {target_slot} | sudo tee /etc/ooniapi/{service}/active_slot > /dev/null")
