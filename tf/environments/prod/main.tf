@@ -1569,16 +1569,6 @@ module "testlists_builder" {
 }
 
 ### Slack invite link (https://github.com/ooni/slack-invite)
-
-# The shared invite link slack.ooni.org gives out. Slack keeps a link active
-# for 30 days; until the Slack app has its /invite-link command, set a new
-# one by hand (the 30 days count from when it was written):
-#   aws ssm put-parameter --overwrite --name /oonidevops/slack_invite/invite_link \
-#     --value 'https://join.slack.com/t/openobservatory/shared_invite/...'
-# The service reads it every hour and at start, so a link set by hand is
-# given out within the hour, or at once after a restart. The service writes
-# it too, so Terraform only creates it. Not secret: the page gives it to
-# anyone.
 resource "aws_ssm_parameter" "slack_invite_link" {
   name  = "/oonidevops/slack_invite/invite_link"
   type  = "String"
@@ -1588,6 +1578,22 @@ resource "aws_ssm_parameter" "slack_invite_link" {
     ignore_changes = [value]
   }
 }
+
+# Slack invite task secrets (https://github.com/ooni/slack-invite)
+# webhook to the admin channel, its signing secret, the private admin channel's ID (C0123...)
+# and the IDs of the users who may set the link there (U0123,U0456...).
+resource "aws_ssm_parameter" "slack_invite" {
+  for_each = toset(["webhook_url", "signing_secret", "admin_channel", "admin_users"])
+
+  name  = "/oonidevops/secrets/slack_invite/${each.key}"
+  type  = "SecureString"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 
 module "ooniapi_slack_invite_deployer" {
   source = "../../modules/ooniapi_service_deployer"
@@ -1624,9 +1630,16 @@ module "ooniapi_slack_invite" {
 
   service_desired_count = 1
 
-  # Later, with the Slack app: SLACK_WEBHOOK_URL (reminders to the admin
-  # channel; without it they only go to the log) and SLACK_SIGNING_SECRET in
-  # task_secrets, and SLACK_ADMIN_CHANNEL below, for /invite-link
+  # The Slack app's settings: uncomment each once its parameter holds the
+  # real value. Without the webhook, reminders only go to the log; without
+  # the signing secret and channel (together), the link is set by hand;
+  # without the users, anyone in the admin channel may set it
+  task_secrets = {
+    # SLACK_WEBHOOK_URL    = aws_ssm_parameter.slack_invite["webhook_url"].arn
+    # SLACK_SIGNING_SECRET = aws_ssm_parameter.slack_invite["signing_secret"].arn
+    # SLACK_ADMIN_CHANNEL  = aws_ssm_parameter.slack_invite["admin_channel"].arn
+    # SLACK_ADMIN_USERS    = aws_ssm_parameter.slack_invite["admin_users"].arn
+  }
   task_environment = {
     WORKSPACE_NAME        = "Open Observatory"
     SLACK_SIGNIN_URL      = "https://openobservatory.slack.com/"
