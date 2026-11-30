@@ -1568,11 +1568,25 @@ module "testlists_builder" {
   codepipeline_bucket = aws_s3_bucket.ooniapi_codepipeline_bucket.bucket
 }
 
-### Slack invite requests (https://github.com/ooni/slack-invite)
+### Slack invite link (https://github.com/ooni/slack-invite)
 
-data "aws_ssm_parameter" "slack_invite_webhook_url" {
-  # Incoming webhook of the Slack channel where admins see invite requests
-  name = "/oonidevops/secrets/slack_invite/webhook_url"
+# The shared invite link slack.ooni.org gives out. Slack keeps a link active
+# for 30 days; until the Slack app has its /invite-link command, set a new
+# one by hand (the 30 days count from when it was written):
+#   aws ssm put-parameter --overwrite --name /oonidevops/slack_invite/invite_link \
+#     --value 'https://join.slack.com/t/openobservatory/shared_invite/...'
+# The service reads it every hour and at start, so a link set by hand is
+# given out within the hour, or at once after a restart. The service writes
+# it too, so Terraform only creates it. Not secret: the page gives it to
+# anyone.
+resource "aws_ssm_parameter" "slack_invite_link" {
+  name  = "/oonidevops/slack_invite/invite_link"
+  type  = "String"
+  value = "{}" # no link yet
+
+  lifecycle {
+    ignore_changes = [value]
+  }
 }
 
 module "ooniapi_slack_invite_deployer" {
@@ -1609,16 +1623,25 @@ module "ooniapi_slack_invite" {
 
   service_desired_count = 1
 
-  task_secrets = {
-    SLACK_WEBHOOK_URL = data.aws_ssm_parameter.slack_invite_webhook_url.arn
-  }
+  # Later, with the Slack app: SLACK_WEBHOOK_URL (reminders to the admin
+  # channel; without it they only go to the log) and SLACK_SIGNING_SECRET in
+  # task_secrets, and SLACK_ADMIN_CHANNEL below, for /invite-link
   task_environment = {
-    WORKSPACE_NAME   = "Open Observatory"
-    SLACK_SIGNIN_URL = "https://openobservatory.slack.com/"
-    CONTACT_EMAIL    = "contact@openobservatory.org"
-    # The load balancer adds the client's address last; used to rate limit
-    CLIENT_IP_HEADER = "X-Forwarded-For"
+    WORKSPACE_NAME        = "Open Observatory"
+    SLACK_SIGNIN_URL      = "https://openobservatory.slack.com/"
+    CONTACT_EMAIL         = "contact@openobservatory.org"
+    INVITE_LINK_PARAMETER = aws_ssm_parameter.slack_invite_link.name
+    AWS_REGION            = var.aws_region
   }
+  # Reads the link, and writes it when it is set or a reminder is sent
+  task_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["ssm:GetParameter", "ssm:PutParameter"]
+      Resource = aws_ssm_parameter.slack_invite_link.arn
+    }]
+  })
 
   ooniapi_service_security_groups = [
     module.ooniapi_cluster.web_security_group_id
