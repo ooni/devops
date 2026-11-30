@@ -250,8 +250,9 @@ CREATE TABLE IF NOT EXISTS fingerprints_dns ON CLUSTER oonidata_cluster
     `exp_url` String,
     `notes` String
 )
-ENGINE = EmbeddedRocksDB
-PRIMARY KEY name;
+ENGINE = ReplicatedReplacingMergeTree('/clickhouse/{cluster}/tables/{database}/fingerprints_dns', '{replica}')
+ORDER BY name
+SETTINGS index_granularity = 8192;
 
 CREATE TABLE IF NOT EXISTS fingerprints_http ON CLUSTER oonidata_cluster
 (
@@ -267,8 +268,9 @@ CREATE TABLE IF NOT EXISTS fingerprints_http ON CLUSTER oonidata_cluster
     `exp_url` String,
     `notes` String
 )
-ENGINE = EmbeddedRocksDB
-PRIMARY KEY name;
+ENGINE = ReplicatedReplacingMergeTree('/clickhouse/{cluster}/tables/{database}/fingerprints_http', '{replica}')
+ORDER BY name
+SETTINGS index_granularity = 8192;
 
 CREATE TABLE IF NOT EXISTS jsonl ON CLUSTER oonidata_cluster
 (
