@@ -1605,7 +1605,7 @@ module "ooniapi_slack_invite_deployer" {
   codepipeline_bucket = aws_s3_bucket.ooniapi_codepipeline_bucket.bucket
 
   ecs_service_name = module.ooniapi_slack_invite.ecs_service_name
-  ecs_cluster_name = module.ooniapi_cluster.cluster_name
+  ecs_cluster_name = module.oonitier1plus_cluster.cluster_name
 }
 
 module "ooniapi_slack_invite" {
@@ -1619,7 +1619,8 @@ module "ooniapi_slack_invite" {
   stage                    = local.environment
   dns_zone_ooni_io         = local.dns_zone_ooni_io
   key_name                 = module.adm_iam_roles.oonidevops_key_name
-  ecs_cluster_id           = module.ooniapi_cluster.cluster_id
+  # Tier 2 (docs/Infrastructure.md): not on the tier 0 cluster
+  ecs_cluster_id = module.oonitier1plus_cluster.cluster_id
 
   service_desired_count = 1
 
@@ -1643,13 +1644,15 @@ module "ooniapi_slack_invite" {
     }]
   })
 
+  # Not used by the module (the load balancer reaches the cluster through
+  # the security groups ooniapi_frontend gives it), but required
   ooniapi_service_security_groups = [
-    module.ooniapi_cluster.web_security_group_id
+    module.oonitier1plus_cluster.web_security_group_id
   ]
 
   tags = merge(
     local.tags,
-    { Name = "ooni-tier0-slack-invite" }
+    { Name = "ooni-tier2-slack-invite" }
   )
 }
 
