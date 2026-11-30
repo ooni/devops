@@ -465,9 +465,16 @@ clickhouse_backup_clickhouse_password: "{{ lookup('amazon.aws.aws_ssm', '/oonide
 clickhouse_backup_s3_endpoint: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/clickhouse_backup_r2_endpoint', profile='oonidevops_user_prod') }}"
 clickhouse_backup_s3_access_key_id: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/clickhouse_backup_r2_access_key_id', profile='oonidevops_user_prod') }}"
 clickhouse_backup_s3_secret_access_key: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/clickhouse_backup_r2_secret_access_key', profile='oonidevops_user_prod') }}"
-
+# data3's job, which data2 also restores from: the replicated tables, minus the
+# ones only data1 holds data for. One bucket for every table (#520, aece80cf).
+clickhouse_backup_replicated_jobs:
+  - name: measurements
+    s3_bucket: ooni-clickhouse-backup
+    include_tables: ["*"]
+    exclude_tables: "{{ clickhouse_backup_data1_tables }}"
 # Plain MergeTree tables whose data only data1 holds (2026-11-09: none, all
-# replicated now). Add a table here if one is created on data1 only.
+# replicated now). Add a table here if one is created on data1 only, and data1's
+# job backs it up.
 clickhouse_backup_data1_tables: []
 
 prometheus_nginx_proxy_config:
