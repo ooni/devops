@@ -1771,7 +1771,9 @@ module "ooniapi_frontend" {
     module.oonitier1plus_cluster.web_security_group_id
   ]
 
-  ooniapi_acm_certificate_arn = aws_acm_certificate.ooniapi_frontend.arn
+  # From the validation resource, so that when the certificate is replaced
+  # (a domain is added) the listener only moves to it once ACM has issued it
+  ooniapi_acm_certificate_arn = aws_acm_certificate_validation.ooniapi_frontend.certificate_arn
 
   oonith_domains = [
     "*.th.ooni.org",
