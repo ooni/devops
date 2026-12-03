@@ -10,14 +10,14 @@
       - ansible_distribution_major_version | int >= 13
     fail_msg: "reef needs Podman 5, as packaged in Debian 13 (trixie)."
 
+# The bootstrap role, which deploy-reef.yml runs first, installs git and
+# openssl: reef needs openssl to sign the GitHub App's tokens.
 - name: Install Podman and the rest of what reef needs
   ansible.builtin.apt:
     name:
       - aardvark-dns # names on Podman networks: the agent finds reef-proxy
       - acl # lets ansible become the reef user
       - dbus-user-session
-      - git
-      - openssl # signs the GitHub App's tokens
       - passt
       - pipx
       - podman

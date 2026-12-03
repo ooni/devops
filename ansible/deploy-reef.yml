@@ -11,4 +11,5 @@
     reef_github_app_key: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/reef/github_app_key', profile='oonidevops_user_prod') }}"
     reef_deploy_key: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/reef/deploy_key', profile='oonidevops_user_prod') }}"
   roles:
-    - reef
+    - role: bootstrap
+    - role: reef

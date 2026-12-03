@@ -155,9 +155,10 @@ agent in a sandbox and posts comment-only reviews. It runs on
 
 ### First deployment
 
-1. **Install Debian 13 on the host** from the OVH manager, with your SSH key
-   for root. The role refuses older Debian, because reef needs Podman 5. Note
-   the host's ed25519 key fingerprint from the OVH console:
+1. **Install Debian 13 on the host** from the OVH manager, with your SSH key.
+   The role refuses older Debian, because reef needs Podman 5. Note which
+   account the key logs in as (`root`, or `debian` on recent OVH installs)
+   and the host's ed25519 key fingerprint from the OVH console:
    `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
 
 2. **Create the DNS record.** It is in `tf/environments/prod/dns_records.tf`.
@@ -217,17 +218,34 @@ agent in a sandbox and posts comment-only reviews. It runs on
    the trial in reef's `implementation/PROGRESS.md` (release 3), one. Merge
    the change.
 
-9. **Bootstrap the host.** This logs in as root once, creates the admins'
-   accounts from the host's vars, sets up the firewall and disables root
-   login:
+9. **Bootstrap the host** with `playbook-bootstrap.yml`, which every new
+   host gets once (`ansible/README.md`). Its `bootstrap` role:
+   - creates the accounts in `admin_usernames` of the host's vars, with
+     their keys from `group_vars/all` and passwordless sudo;
+   - lets only those accounts log in over SSH, which locks out root and
+     OVH's `debian`;
+   - sets the hostname, the nftables firewall (SSH in, nothing else),
+     persistent journald, the locale and systemd-resolved.
 
    ```
    cd ansible
    ./play -i inventory playbook-bootstrap.yml -l ai1.ovh-xrx.prod.ooni.nu --diff
-   ssh ai1.ovh-xrx.prod.ooni.nu sudo true    # your own account works
    ```
 
-10. **Deploy reef with the service off.**
+   If the OVH key logs in as `debian`, add `-e ansible_user=debian -b`: the
+   playbook says `remote_user: root`, which `-u` does not override.
+
+   Check that your own account works, then remove OVH's `debian` account if
+   the install made one:
+
+   ```
+   ssh ai1.ovh-xrx.prod.ooni.nu sudo true
+   ssh ai1.ovh-xrx.prod.ooni.nu sudo deluser --remove-home debian   # if it exists
+   ```
+
+10. **Deploy reef with the service off.** `deploy-reef.yml` applies the
+    `bootstrap` role again first, as every `deploy-*.yml` does, then the
+    `reef` role. From now on Ansible logs in as you and uses sudo.
 
     ```
     ./play -i inventory deploy-reef.yml -l ai1.ovh-xrx.prod.ooni.nu --diff -C
@@ -241,14 +259,16 @@ agent in a sandbox and posts comment-only reviews. It runs on
 11. **Check reef and run it once by hand**, on the host:
 
     ```
-    sudo reef-admin doctor        # every line ok
+    sudo reef-admin doctor        # every check ok
     sudo reef-admin serve --once  # reviews what is open now, then stops
     sudo reef-admin jobs
     ```
 
-    `serve --once` posts real reviews: one for each open non-draft pull
-    request whose author has write access, in every configured repository.
-    Watch its output, then read a review or two on GitHub.
+    doctor's line "REEF_GITHUB_TOKEN is not set" does not apply: reef uses
+    the App's key in `/etc/reef`. `serve --once` posts real reviews: one for
+    each open non-draft pull request whose author has write access, in every
+    configured repository. Watch its output, then read a review or two on
+    GitHub.
 
 12. **Turn the service on.** Set `reef_service_enabled: true` in the host's
     vars, merge, and run the second command of step 10 again. Then:
@@ -279,6 +299,11 @@ agent in a sandbox and posts comment-only reviews. It runs on
   ```
 
 - **See what waits for a person:** `sudo reef-admin digest`.
+- **Give or take away an admin's access:** change `admin_usernames` in the
+  host's vars, merge, and run
+  `./play -i inventory deploy-bootstrap.yml -l ai1.ovh-xrx.prod.ooni.nu --diff`.
+  A name taken out loses SSH login and sudo, but the account stays. The host
+  holds reef's credentials: keep the list short.
 - **Rotate a credential:** `aws ssm put-parameter --overwrite ...`, then
   deploy. The service restarts with it.
 - **Remove reef:** set `reef_service_enabled: false` and deploy, then remove
