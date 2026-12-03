@@ -1,0 +1,210 @@
+---
+# reef runs as a user service of an unprivileged user, so that rootless Podman
+# runs inside that user's delegated cgroup and can limit each sandbox. The
+# checkout is root's and only readable by the reef user.
+
+- name: Check the host runs Debian 13 or later
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution == "Debian"
+      - ansible_distribution_major_version | int >= 13
+    fail_msg: "reef needs Podman 5, as packaged in Debian 13 (trixie)."
+
+- name: Install Podman and the rest of what reef needs
+  ansible.builtin.apt:
+    name:
+      - aardvark-dns # names on Podman networks: the agent finds reef-proxy
+      - acl # lets ansible become the reef user
+      - dbus-user-session
+      - git
+      - openssl # signs the GitHub App's tokens
+      - passt
+      - pipx
+      - podman
+      - python3
+      - uidmap
+    install_recommends: false
+    cache_valid_time: 86400
+
+- name: Create the reef user
+  ansible.builtin.user:
+    name: "{{ reef_user }}"
+    shell: /usr/sbin/nologin
+    create_home: true
+  register: reef_account
+
+# In check mode on a new host the user does not exist yet, so nothing below
+# can be previewed.
+- name: Set up reef
+  when: not (ansible_check_mode and reef_account is changed)
+  vars:
+    reef_uid: "{{ reef_account.uid }}"
+    reef_user_env:
+      HOME: "{{ reef_account.home }}"
+      XDG_RUNTIME_DIR: "/run/user/{{ reef_account.uid }}"
+      DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ reef_account.uid }}/bus"
+  block:
+    - name: Check the reef user has subordinate ids for rootless Podman
+      ansible.builtin.shell: >-
+        grep -q '^{{ reef_user }}:' /etc/subuid &&
+        grep -q '^{{ reef_user }}:' /etc/subgid
+      changed_when: false
+      check_mode: false
+
+    - name: Create the drop-in directory for user services
+      ansible.builtin.file:
+        path: /etc/systemd/system/user@.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Delegate cgroup controllers to user services
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/user@.service.d/delegate.conf
+        content: |
+          # Managed by ansible (roles/reef). Rootless Podman can limit the memory,
+          # CPU and processes of reef's containers only with these delegated.
+          [Service]
+          Delegate=cpu cpuset io memory pids
+        mode: "0644"
+      register: reef_delegate
+
+    - name: Restart the reef user's systemd so that the delegation applies
+      ansible.builtin.systemd_service:
+        name: "user@{{ reef_uid }}.service"
+        state: restarted
+        daemon_reload: true
+      when: reef_delegate is changed
+
+    - name: Keep the reef user's systemd running without a login
+      ansible.builtin.command:
+        cmd: "loginctl enable-linger {{ reef_user }}"
+        creates: "/var/lib/systemd/linger/{{ reef_user }}"
+
+    - name: Wait for the reef user's session bus
+      ansible.builtin.wait_for:
+        path: "/run/user/{{ reef_uid }}/bus"
+        timeout: 30
+      when: not ansible_check_mode
+
+    - name: Read the installed uv's version
+      ansible.builtin.command: /usr/local/bin/uv --version
+      register: reef_uv
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Install uv {{ reef_uv_version }}
+      ansible.builtin.command:
+        cmd: "pipx install --force uv=={{ reef_uv_version }}"
+      environment:
+        PIPX_HOME: /opt/pipx
+        PIPX_BIN_DIR: /usr/local/bin
+      when: reef_uv.stdout is not search('^uv ' ~ (reef_uv_version | regex_escape) ~ '( |$)')
+
+    - name: Create root's ssh directory
+      ansible.builtin.file:
+        path: /root/.ssh
+        state: directory
+        mode: "0700"
+
+    - name: Install the deploy key that reads ooni/reef
+      ansible.builtin.copy:
+        content: "{{ reef_deploy_key | trim }}\n"
+        dest: /root/.ssh/reef_deploy_key
+        mode: "0600"
+      no_log: true
+      diff: false
+
+    - name: Trust GitHub's published host key
+      ansible.builtin.known_hosts:
+        path: /root/.ssh/known_hosts
+        name: github.com
+        key: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+
+    - name: Check out reef
+      ansible.builtin.git:
+        repo: "{{ reef_repo }}"
+        dest: "{{ reef_dir }}"
+        version: "{{ reef_version }}"
+        key_file: /root/.ssh/reef_deploy_key
+      notify: Restart reef
+
+    - name: Install reef and its locked dependencies
+      ansible.builtin.command:
+        cmd: uv sync --frozen --no-dev --python /usr/bin/python3
+        chdir: "{{ reef_dir }}"
+      environment:
+        UV_PYTHON_DOWNLOADS: never
+      register: reef_sync
+      changed_when: reef_sync.stderr is search('^ [-+~] ', multiline=True)
+      notify: Restart reef
+
+    - name: Create /etc/reef, readable by the reef user
+      ansible.builtin.file:
+        path: /etc/reef
+        state: directory
+        owner: root
+        group: "{{ reef_user }}"
+        mode: "0750"
+
+    - name: Write the GitHub App's private key
+      ansible.builtin.copy:
+        content: "{{ reef_github_app_key | trim }}\n"
+        dest: /etc/reef/github-app.pem
+        owner: "{{ reef_user }}"
+        group: "{{ reef_user }}"
+        mode: "0400"
+      no_log: true
+      diff: false
+      notify: Restart reef
+
+    - name: Write the service's credentials
+      ansible.builtin.template:
+        src: env.j2
+        dest: /etc/reef/env
+        owner: "{{ reef_user }}"
+        group: "{{ reef_user }}"
+        mode: "0400"
+      no_log: true
+      diff: false
+      notify: Restart reef
+
+    # The first build takes a while: the probe-cli image compiles all of
+    # probe-cli. Later builds reuse unchanged layers.
+    - name: Build reef's images as the reef user
+      become_user: "{{ reef_user }}"
+      environment: "{{ reef_user_env }}"
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          before=$(podman images --quiet --no-trunc | sort)
+          {{ reef_dir }}/images/build.sh
+          podman image prune --force >/dev/null
+          after=$(podman images --quiet --no-trunc | sort)
+          [ "$before" = "$after" ] || echo "reef: images changed"
+        chdir: "{{ reef_account.home }}"
+      register: reef_images
+      changed_when: "'reef: images changed' in reef_images.stdout"
+
+    - name: Install reef-admin, which runs a reef command as the service does
+      ansible.builtin.template:
+        src: reef-admin.j2
+        dest: /usr/local/sbin/reef-admin
+        mode: "0755"
+
+    - name: Install the reef user service
+      ansible.builtin.template:
+        src: reef.service.j2
+        dest: /etc/systemd/user/reef.service
+        mode: "0644"
+      notify: Restart reef
+
+    - name: "{{ 'Start' if reef_service_enabled else 'Stop' }} the reef service"
+      become_user: "{{ reef_user }}"
+      environment: "{{ reef_user_env }}"
+      ansible.builtin.systemd_service:
+        name: reef.service
+        scope: user
+        daemon_reload: true
+        enabled: "{{ reef_service_enabled }}"
+        state: "{{ 'started' if reef_service_enabled else 'stopped' }}"

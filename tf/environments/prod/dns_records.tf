@@ -807,6 +807,14 @@ resource "aws_route53_record" "data3-htz-fsn-prod-ooni-nu-_A_" {
   zone_id = local.dns_zone_ooni_nu
 }
 
+resource "aws_route53_record" "ai1-ovh-xrx-prod-ooni-nu-_A_" {
+  name    = "ai1.ovh-xrx.prod.ooni.nu"
+  records = ["217.182.173.80"]
+  ttl     = "60"
+  type    = "A"
+  zone_id = local.dns_zone_ooni_nu
+}
+
 resource "aws_route53_record" "clickhouse1-prod-ooni-io-_a_" {
   name    = "clickhouse1.prod.ooni.io"
   records = ["142.132.254.225"]

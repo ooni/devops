@@ -1,0 +1,14 @@
+---
+# docs/Runbooks.md, "Deploying reef", says how to create these parameters.
+- name: Deploy reef, the pull request review service
+  hosts: reef
+  become: true
+  tags:
+    - reef
+  vars:
+    reef_model_credential: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/reef/model_credential', profile='oonidevops_user_prod') }}"
+    reef_github_app_id: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/reef/github_app_id', profile='oonidevops_user_prod') }}"
+    reef_github_app_key: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/reef/github_app_key', profile='oonidevops_user_prod') }}"
+    reef_deploy_key: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/reef/deploy_key', profile='oonidevops_user_prod') }}"
+  roles:
+    - reef

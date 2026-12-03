@@ -135,6 +135,157 @@ example of deployment.
 ./play deploy-monitoring.yml -t prometheus-conf -l monitoring.ooni.org --diff
 ```
 
+## Deploying reef
+
+[reef](https://github.com/ooni/reef) (private) hands pull requests to a coding
+agent in a sandbox and posts comment-only reviews. It runs on
+`ai1.ovh-xrx.prod.ooni.nu` (OVH `ns3073903.ip-217-182-173.eu`,
+217.182.173.80), deployed by `ansible/deploy-reef.yml` and the `reef` role.
+
+- It reviews the repositories in reef's `config/repos.toml` at the commit
+  `reef_version` names in `ansible/host_vars/ai1.ovh-xrx.prod.ooni.nu`.
+- It is off until `reef_service_enabled` is true there.
+- `/opt/reef` is root's checkout of reef. The `reef` user can only read it.
+- The `reef` user runs `reef serve` as a systemd user unit
+  (`/etc/systemd/user/reef.service`), with rootless Podman. Its state is in
+  `/home/reef/.reef`.
+- `/etc/reef/env` and `/etc/reef/github-app.pem` hold the credentials,
+  readable by `reef` only.
+- `sudo reef-admin <command>` runs one reef command as the service does.
+
+### First deployment
+
+1. **Install Debian 13 on the host** from the OVH manager, with your SSH key
+   for root. The role refuses older Debian, because reef needs Podman 5. Note
+   the host's ed25519 key fingerprint from the OVH console:
+   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+
+2. **Create the DNS record.** It is in `tf/environments/prod/dns_records.tf`.
+
+   ```
+   cd tf/environments/prod
+   terraform plan     # expect 1 to add: aws_route53_record.ai1-ovh-xrx-prod-ooni-nu-_A_
+   terraform apply
+   ```
+
+   Push to `main` right away (see `tf/README.md`).
+
+3. **Trust the host key.** Compare the fingerprint with the one from step 1
+   before adding it:
+
+   ```
+   ssh-keyscan -t ed25519 ai1.ovh-xrx.prod.ooni.nu > ai1.key
+   ssh-keygen -lf ai1.key
+   cat ai1.key >> ~/.ssh/known_hosts
+   ```
+
+4. **Create the GitHub App** in the ooni organization, with no webhook and
+   these repository permissions: Pull requests: read and write; Issues: read
+   and write (to remove a label); Contents: read; Metadata: read. Install it
+   on exactly the repositories in reef's `config/repos.toml` at the commit
+   you will deploy. reef lists all of them every minute, and one it cannot
+   read fails every poll. Note the App ID and generate a private key.
+
+5. **Create a read-only deploy key for ooni/reef.**
+
+   ```
+   ssh-keygen -t ed25519 -N '' -C reef@ai1.ovh-xrx.prod.ooni.nu -f reef_deploy_key
+   ```
+
+   Add `reef_deploy_key.pub` in ooni/reef under Settings, Deploy keys, without
+   write access.
+
+6. **Make the model credential** with `claude setup-token`, signed in to the
+   account reef should use. reef's `config/reef.toml` says
+   `credential = "subscription"`. To use an API key instead, set it to
+   `"api-key"` in reef and `reef_model_credential_env: ANTHROPIC_API_KEY` in
+   the host's vars.
+
+7. **Store the four secrets in SSM**, then delete the local copies:
+
+   ```
+   p="--profile oonidevops_user_prod --type SecureString"
+   read -rs token && aws ssm put-parameter $p --name /oonidevops/secrets/reef/model_credential --value "$token"
+   aws ssm put-parameter $p --name /oonidevops/secrets/reef/github_app_id --value <app id>
+   aws ssm put-parameter $p --name /oonidevops/secrets/reef/github_app_key --value file://<app>.private-key.pem
+   aws ssm put-parameter $p --name /oonidevops/secrets/reef/deploy_key --value file://reef_deploy_key
+   ```
+
+8. **Pin the reef commit.** In `ansible/host_vars/ai1.ovh-xrx.prod.ooni.nu`,
+   set `reef_version` to the commit to deploy. Check that its
+   `config/repos.toml` lists the repositories the App is installed on: for
+   the trial in reef's `implementation/PROGRESS.md` (release 3), one. Merge
+   the change.
+
+9. **Bootstrap the host.** This logs in as root once, creates the admins'
+   accounts from the host's vars, sets up the firewall and disables root
+   login:
+
+   ```
+   cd ansible
+   ./play -i inventory playbook-bootstrap.yml -l ai1.ovh-xrx.prod.ooni.nu --diff
+   ssh ai1.ovh-xrx.prod.ooni.nu sudo true    # your own account works
+   ```
+
+10. **Deploy reef with the service off.**
+
+    ```
+    ./play -i inventory deploy-reef.yml -l ai1.ovh-xrx.prod.ooni.nu --diff -C
+    ./play -i inventory deploy-reef.yml -l ai1.ovh-xrx.prod.ooni.nu --diff
+    ```
+
+    On a new host the check run can preview nothing after "Create the reef
+    user". The first real run builds reef's images, which takes a while: the
+    probe-cli image compiles all of probe-cli.
+
+11. **Check reef and run it once by hand**, on the host:
+
+    ```
+    sudo reef-admin doctor        # every line ok
+    sudo reef-admin serve --once  # reviews what is open now, then stops
+    sudo reef-admin jobs
+    ```
+
+    `serve --once` posts real reviews: one for each open non-draft pull
+    request whose author has write access, in every configured repository.
+    Watch its output, then read a review or two on GitHub.
+
+12. **Turn the service on.** Set `reef_service_enabled: true` in the host's
+    vars, merge, and run the second command of step 10 again. Then:
+
+    ```
+    sudo systemctl --user -M reef@ status reef
+    sudo journalctl _SYSTEMD_USER_UNIT=reef.service -f
+    ```
+
+    The trial continues with the steps in reef's `implementation/PROGRESS.md`,
+    release 3.
+
+### Operating reef
+
+- **Stop all work now:** add the `reef-stop` label to any open pull request
+  in a configured repository, and remove it to resume. To stop the process:
+  `sudo systemctl --user -M reef@ stop reef`. The next deploy starts it again
+  while `reef_service_enabled` is true.
+- **Deploy another reef commit:** change `reef_version`, merge, deploy. The
+  service restarts: running jobs are cancelled, and those heads are reviewed
+  again. Changed images are rebuilt by the same deploy.
+- **Read the job pages:** run `sudo reef-admin pages` on the host, then serve
+  them to yourself only and open <http://127.0.0.1:8000>:
+
+  ```
+  ssh -L 8000:127.0.0.1:8000 ai1.ovh-xrx.prod.ooni.nu \
+    sudo -u reef python3 -m http.server --bind 127.0.0.1 --directory /home/reef/.reef/pages 8000
+  ```
+
+- **See what waits for a person:** `sudo reef-admin digest`.
+- **Rotate a credential:** `aws ssm put-parameter --overwrite ...`, then
+  deploy. The service restarts with it.
+- **Remove reef:** set `reef_service_enabled: false` and deploy, then remove
+  the host from `inventory` and its DNS record.
+
+The host is not in Prometheus yet.
+
 ## Weekly measurements review runbook
 
 On a daily or weekly basis the following dashboards and Jupyter notebooks can be reviewed to detect unexpected patterns in measurements focusing on measurement drops, slowdowns or any potential issue affecting the backend infrastructure.

@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+# A user unit of {{ reef_user }}: rootless Podman then runs inside that user's
+# delegated cgroup. Manage it as root with
+#   systemctl --user -M {{ reef_user }}@ status reef
+[Unit]
+Description=reef, the pull request review service
+ConditionUser={{ reef_user }}
+
+[Service]
+WorkingDirectory={{ reef_dir }}
+EnvironmentFile=/etc/reef/env
+ExecStart={{ reef_dir }}/.venv/bin/reef serve
+# reef cancels its jobs on SIGTERM and removes their containers.
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

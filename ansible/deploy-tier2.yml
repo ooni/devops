@@ -20,3 +20,6 @@
   roles:
     - codesign_box
   tags: codesign
+
+- name: Include reef playbook
+  ansible.builtin.import_playbook: deploy-reef.yml

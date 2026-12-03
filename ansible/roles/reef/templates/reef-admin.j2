@@ -1,0 +1,14 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Runs one reef command the way the service runs it: as {{ reef_user }}, in
+# {{ reef_dir }}, with /etc/reef/env. For example:
+#   sudo reef-admin doctor
+#   sudo reef-admin jobs
+# `serve`, `review` and `publish` lock the state directory, so stop the
+# service before running them.
+set -eu
+uid=$(id -u {{ reef_user }})
+cd {{ reef_dir }}
+exec runuser -u {{ reef_user }} -- env HOME={{ reef_account.home }} \
+  XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus \
+  sh -c 'set -a; . /etc/reef/env; set +a; exec {{ reef_dir }}/.venv/bin/reef "$@"' reef-admin "$@"

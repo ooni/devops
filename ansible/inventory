@@ -13,6 +13,9 @@ data3.htz-fsn.prod.ooni.nu
 [airflow]
 data1.htz-fsn.prod.ooni.nu
 
+[reef]
+ai1.ovh-xrx.prod.ooni.nu
+
 ## Location tags
 
 [htz_fsn]
@@ -27,6 +30,9 @@ backend-fsn.ooni.org
 
 [htz_hel]
 backend-hel.ooni.org
+
+[ovh_xrx]
+ai1.ovh-xrx.prod.ooni.nu
 
 [ghs_ams]
 ams-slack-1.ooni.org

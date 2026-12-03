@@ -1,0 +1,18 @@
+---
+# reef: hands pull requests to a sandboxed coding agent and posts its review.
+# docs/Runbooks.md, "Deploying reef", says how to deploy it.
+
+# The service reviews the repositories in config/repos.toml at this commit.
+# Pin it in host_vars.
+reef_repo: git@github.com:ooni/reef.git
+reef_version: main
+reef_dir: /opt/reef
+reef_user: reef
+reef_uv_version: "0.13.10"
+
+# Off until someone has run reef once by hand on the host.
+reef_service_enabled: false
+
+# Must match `credential` in reef's config/reef.toml at reef_version:
+# CLAUDE_CODE_OAUTH_TOKEN for "subscription", ANTHROPIC_API_KEY for "api-key".
+reef_model_credential_env: CLAUDE_CODE_OAUTH_TOKEN

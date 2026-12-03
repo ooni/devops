@@ -1,0 +1,15 @@
+---
+# Stopping reef cancels its running jobs; it reviews those heads again when it
+# starts.
+- name: Restart reef
+  become: true
+  become_user: "{{ reef_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ reef_account.uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ reef_account.uid }}/bus"
+  ansible.builtin.systemd_service:
+    name: reef.service
+    scope: user
+    daemon_reload: true
+    state: restarted
+  when: reef_service_enabled
