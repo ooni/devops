@@ -12,4 +12,4 @@
     scope: user
     daemon_reload: true
     state: restarted
-  when: reef_service_enabled
+  when: reef_service_enabled | bool

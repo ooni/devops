@@ -199,12 +199,13 @@
         mode: "0644"
       notify: Restart reef
 
-    - name: "{{ 'Start' if reef_service_enabled else 'Stop' }} the reef service"
+    # `| bool`, because `-e reef_service_enabled=false` is the string "false".
+    - name: "{{ 'Start' if reef_service_enabled | bool else 'Stop' }} the reef service"
       become_user: "{{ reef_user }}"
       environment: "{{ reef_user_env }}"
       ansible.builtin.systemd_service:
         name: reef.service
         scope: user
         daemon_reload: true
-        enabled: "{{ reef_service_enabled }}"
-        state: "{{ 'started' if reef_service_enabled else 'stopped' }}"
+        enabled: "{{ reef_service_enabled | bool }}"
+        state: "{{ 'started' if reef_service_enabled | bool else 'stopped' }}"
