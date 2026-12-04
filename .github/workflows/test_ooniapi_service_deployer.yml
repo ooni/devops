@@ -1,0 +1,22 @@
+# Unit tests of the blue/green deploy script
+# (tf/modules/ooniapi_service_deployer/tests), only when the module changes
+name: Test ooniapi blue/green deploy
+on:
+  pull_request:
+    paths:
+      - "tf/modules/ooniapi_service_deployer/**"
+      - ".github/workflows/test_ooniapi_service_deployer.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tf/modules/ooniapi_service_deployer/**"
+      - ".github/workflows/test_ooniapi_service_deployer.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # deploy.py is stdlib only, as on CodeBuild: no installs
+      - run: python3 -m unittest discover -v -s tf/modules/ooniapi_service_deployer/tests
