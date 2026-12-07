@@ -1713,8 +1713,8 @@ module "ooniapi_slack_invite" {
   # without the users, anyone in the admin channel may set it
   task_secrets = {
     # SLACK_WEBHOOK_URL    = aws_ssm_parameter.slack_invite["webhook_url"].arn
-    # SLACK_SIGNING_SECRET = aws_ssm_parameter.slack_invite["signing_secret"].arn
-    # SLACK_ADMIN_CHANNEL  = aws_ssm_parameter.slack_invite["admin_channel"].arn
+    SLACK_SIGNING_SECRET = aws_ssm_parameter.slack_invite["signing_secret"].arn
+    SLACK_ADMIN_CHANNEL  = aws_ssm_parameter.slack_invite["admin_channel"].arn
     # SLACK_ADMIN_USERS    = aws_ssm_parameter.slack_invite["admin_users"].arn
   }
   task_environment = {
