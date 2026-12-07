@@ -73,10 +73,10 @@ jobs:
       - name: Terraform Plan
         id: plan
         run: |
-          echo "terraform_plan<<EOF" >> "$GITHUB_OUTPUT"
-          echo "\$ terraform plan" >> "$GITHUB_OUTPUT"
-          terraform plan -no-color | tee -a "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+          # A file, not a step output: the comment step gets its script as one
+          # argument, which Linux limits to 128 KiB, and a plan can be larger.
+          echo "\$ terraform plan" > "$RUNNER_TEMP/terraform_plan.txt"
+          terraform plan -no-color | tee -a "$RUNNER_TEMP/terraform_plan.txt"
 
       # Temporarily disabled, probably should be moved to a deploy action with stricter checks
       #- name: Terraform Apply
@@ -92,13 +92,21 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const terraformPlanOutput = `${{ steps.plan.outputs.terraform_plan }}`;
+            let terraformPlanOutput = require('fs').readFileSync(`${process.env.RUNNER_TEMP}/terraform_plan.txt`, 'utf8');
             const terraformApplyOutput = `${{ steps.apply.outputs.terraform_apply }}`;
             const terraformValidateOutput = `${{ steps.validate.outputs.terraform_validate }}`;
 
             const terraformPlanPlanLine = terraformPlanOutput.split('\n').find(line => line.startsWith('Plan:'));
             const terraformApplyPlanLine = terraformApplyOutput.split('\n').find(line => line.startsWith('Plan:'));
             const terraformApplyApplyLine = terraformApplyOutput.split('\n').find(line => line.startsWith('Apply complete!'));
+
+            // A comment holds at most 65536 characters: link the job log for the rest
+            const planLimit = 50000;
+            if (terraformPlanOutput.length > planLimit) {
+              const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+              terraformPlanOutput = terraformPlanOutput.slice(0, planLimit) +
+                `\n... cut at ${planLimit} of ${terraformPlanOutput.length} characters; the whole plan is in the job log: ${runUrl}`;
+            }
 
             const commentTitle = "Terraform Run Output";
             const commentBody = `
