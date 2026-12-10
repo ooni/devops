@@ -16,6 +16,8 @@ User={{ clickhouse_user }}
 Group={{ clickhouse_group }}
 Restart=always
 RestartSec=30
+# as upstream's unit
+TimeoutStopSec=infinity
 PrivateTmp= {{ clickhouse_private_tmp }}
 RuntimeDirectory={{ clickhouse_service }}
 ExecStart=/usr/bin/{{ clickhouse_service }} --config={{ clickhouse_config_directory }}/{{ clickhouse_config_file_name }} --pid-file=/run/clickhouse-server/{{ clickhouse_service }}.pid

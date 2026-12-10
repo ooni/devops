@@ -547,6 +547,9 @@ clickhouse_tables_log:
 #   max_compress_block_size:
 #   index_granularity:
 
+# [{since, merge_tree, keeper_coordination, server}]: each group rendered when clickhouse_version >= since
+clickhouse_version_settings: []
+
 clickhouse_graphitemergetree_settings:
   name: graphite_rollup_example
   path_column_name: Path
