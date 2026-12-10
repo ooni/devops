@@ -1645,6 +1645,107 @@ module "testlists_builder" {
   codepipeline_bucket = aws_s3_bucket.ooniapi_codepipeline_bucket.bucket
 }
 
+### Slack invite link (https://github.com/ooni/slack-invite)
+resource "aws_ssm_parameter" "slack_invite_link" {
+  name  = "/oonidevops/slack_invite/invite_link"
+  type  = "String"
+  value = "{}" # no link yet
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+# Slack invite task secrets (https://github.com/ooni/slack-invite)
+# webhook to the admin channel, its signing secret, the private admin channel's ID (C0123...)
+# and the IDs of the users who may set the link there (U0123,U0456...).
+resource "aws_ssm_parameter" "slack_invite" {
+  for_each = toset(["webhook_url", "signing_secret", "admin_channel", "admin_users"])
+
+  name  = "/oonidevops/secrets/slack_invite/${each.key}"
+  type  = "SecureString"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+
+module "ooniapi_slack_invite_deployer" {
+  source = "../../modules/ooniapi_service_deployer"
+
+  service_name            = "slack-invite"
+  repo                    = "ooni/slack-invite"
+  branch_name             = "main"
+  environment             = local.environment
+  trigger_paths           = ["**"]
+  buildspec_path          = "buildspec.yml"
+  codestar_connection_arn = aws_codestarconnections_connection.oonidevops.arn
+  # Weekly, for Debian and ca-certificates updates
+  rebuild_schedule = "cron(0 6 ? * MON *)"
+
+  codepipeline_bucket = aws_s3_bucket.ooniapi_codepipeline_bucket.bucket
+
+  ecs_service_name = module.ooniapi_slack_invite.ecs_service_name
+  ecs_cluster_name = module.oonitier1plus_cluster.cluster_name
+}
+
+module "ooniapi_slack_invite" {
+  source = "../../modules/ooniapi_service"
+
+  task_memory = 64
+  vpc_id      = module.network.vpc_id
+
+  service_name             = "slack-invite"
+  default_docker_image_url = "ooni/slack-invite:latest"
+  stage                    = local.environment
+  dns_zone_ooni_io         = local.dns_zone_ooni_io
+  key_name                 = module.adm_iam_roles.oonidevops_key_name
+  # Tier 2 (docs/Infrastructure.md): not on the tier 0 cluster
+  ecs_cluster_id = module.oonitier1plus_cluster.cluster_id
+
+  service_desired_count = 1
+
+  # The Slack app's settings: uncomment each once its parameter holds the
+  # real value. Without the webhook, reminders only go to the log; without
+  # the signing secret and channel (together), the link is set by hand;
+  # without the users, anyone in the admin channel may set it
+  task_secrets = {
+    # SLACK_WEBHOOK_URL    = aws_ssm_parameter.slack_invite["webhook_url"].arn
+    # SLACK_SIGNING_SECRET = aws_ssm_parameter.slack_invite["signing_secret"].arn
+    # SLACK_ADMIN_CHANNEL  = aws_ssm_parameter.slack_invite["admin_channel"].arn
+    # SLACK_ADMIN_USERS    = aws_ssm_parameter.slack_invite["admin_users"].arn
+  }
+  task_environment = {
+    WORKSPACE_NAME        = "Open Observatory"
+    SLACK_SIGNIN_URL      = "https://openobservatory.slack.com/"
+    CONTACT_EMAIL         = "contact@openobservatory.org"
+    INVITE_LINK_PARAMETER = aws_ssm_parameter.slack_invite_link.name
+    AWS_REGION            = var.aws_region
+  }
+  # Reads the link, and writes it when it is set or a reminder is sent
+  task_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["ssm:GetParameter", "ssm:PutParameter"]
+      Resource = aws_ssm_parameter.slack_invite_link.arn
+    }]
+  })
+
+  # Not used by the module (the load balancer reaches the cluster through
+  # the security groups ooniapi_frontend gives it), but required
+  ooniapi_service_security_groups = [
+    module.oonitier1plus_cluster.web_security_group_id
+  ]
+
+  tags = merge(
+    local.tags,
+    { Name = "ooni-tier2-slack-invite" }
+  )
+}
+
 #### OONI Tier0 API Frontend
 
 module "ooniapi_frontend" {
@@ -1661,13 +1762,18 @@ module "ooniapi_frontend" {
   ooniapi_oonifindings_target_group_arn     = module.ooniapi_oonifindings.alb_target_group_id
   ooniapi_oonimeasurements_target_group_arn = module.ooniapi_oonimeasurements.alb_target_group_id
   ooniapi_testlists_target_group_arn        = module.ooniapi_testlists.alb_target_group_id
+  ooniapi_slack_invite_target_group_arn     = module.ooniapi_slack_invite.alb_target_group_id
+
+  slack_invite_domains = ["slack.ooni.org", "slack.ooni.io"]
 
   ooniapi_service_security_groups = [
     module.ooniapi_cluster.web_security_group_id,
     module.oonitier1plus_cluster.web_security_group_id
   ]
 
-  ooniapi_acm_certificate_arn = aws_acm_certificate.ooniapi_frontend.arn
+  # From the validation resource, so that when the certificate is replaced
+  # (a domain is added) the listener only moves to it once ACM has issued it
+  ooniapi_acm_certificate_arn = aws_acm_certificate_validation.ooniapi_frontend.certificate_arn
 
   oonith_domains = [
     "*.th.ooni.org",
@@ -1708,6 +1814,8 @@ locals {
     "oonimeasurements.${local.environment}.ooni.io" : local.dns_zone_ooni_io,
     "oonifindings.${local.environment}.ooni.io" : local.dns_zone_ooni_io,
     "testlists.${local.environment}.ooni.io" : local.dns_zone_ooni_io,
+    "slack.ooni.org" : local.dns_root_zone_ooni_org,
+    "slack.ooni.io" : local.dns_root_zone_ooni_io,
   }
 
   ooniapi_frontend_main_domain_name         = "api.${local.environment}.ooni.io"
