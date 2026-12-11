@@ -658,8 +658,9 @@ module "ooniapi_ooniprobe_legacy" {
 
   vpc_id = module.network.vpc_id
 
+  # its image is deployed by ooniapi_ooniprobe_deployer, from the same build as ooniprobe
   service_name             = "ooniprobe-legacy"
-  default_docker_image_url = "ooni/api-ooniprobe:20260921-da8b057f"
+  default_docker_image_url = "ooni/api-ooniprobe:dev-legacy"
   stage                    = local.environment
   dns_zone_ooni_io         = local.dns_zone_ooni_io
   key_name                 = module.adm_iam_roles.oonidevops_key_name

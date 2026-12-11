@@ -311,7 +311,7 @@ resource "aws_codepipeline" "ooniapi" {
         }
 
         input_artifacts = ["BuildArtifact"]
-        name            = "DeployLegacy"
+        name            = "Deploy-${action.value}"
         owner           = "AWS"
         provider        = "ECS"
         region          = var.aws_region
