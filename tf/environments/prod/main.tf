@@ -970,8 +970,9 @@ module "ooniapi_ooniprobe_deployer" {
 
   codepipeline_bucket = aws_s3_bucket.ooniapi_codepipeline_bucket.bucket
 
-  ecs_service_name = module.ooniapi_ooniprobe.ecs_service_name
-  ecs_cluster_name = module.ooniapi_cluster.cluster_name
+  ecs_service_name        = module.ooniapi_ooniprobe.ecs_service_name
+  legacy_ecs_service_name = module.ooniapi_ooniprobe_legacy.ecs_service_name
+  ecs_cluster_name        = module.ooniapi_cluster.cluster_name
 }
 
 module "ooniapi_ooniprobe" {

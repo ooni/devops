@@ -298,6 +298,28 @@ resource "aws_codepipeline" "ooniapi" {
       version         = "1"
     }
 
+    # the same commit's -legacy image, built by the buildspec
+    dynamic "action" {
+      for_each = var.legacy_ecs_service_name == null ? [] : [var.legacy_ecs_service_name]
+      content {
+        category = "Deploy"
+
+        configuration = {
+          ClusterName = var.ecs_cluster_name
+          ServiceName = action.value
+          FileName    = "imagedefinitions-legacy.json"
+        }
+
+        input_artifacts = ["BuildArtifact"]
+        name            = "DeployLegacy"
+        owner           = "AWS"
+        provider        = "ECS"
+        region          = var.aws_region
+        run_order       = "1"
+        version         = "1"
+      }
+    }
+
     name = "Deploy"
   }
 }
