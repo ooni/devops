@@ -1,0 +1,26 @@
+# The test's stand-in for a gateway host (backend-hel runs Debian trixie): systemd
+# as init, sshd, sudo, nginx and Podman, plus what the test itself needs: Ansible
+# to apply the role, Terraform to render the deployer's templates as
+# tf/modules/ooniapi_service_deployer does, and a static busybox for the test
+# images. See run.sh.
+FROM docker.io/library/debian:trixie
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+       systemd systemd-sysv dbus openssh-server sudo nginx \
+       podman netavark aardvark-dns crun nftables \
+       ansible python3 curl openssl ca-certificates unzip iproute2 busybox-static \
+    && rm -rf /var/lib/apt/lists/*
+
+# Only templatefile() is used: no providers, nothing leaves the container.
+# The hash is from HashiCorp's terraform_1.9.8_SHA256SUMS.
+ARG TERRAFORM_VERSION=1.9.8
+ARG TERRAFORM_SHA256=186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8
+RUN curl -fsSLo /tmp/terraform.zip \
+       "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip" \
+    && echo "${TERRAFORM_SHA256}  /tmp/terraform.zip" | sha256sum -c - \
+    && unzip -q -d /usr/local/bin /tmp/terraform.zip terraform \
+    && rm /tmp/terraform.zip
+
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

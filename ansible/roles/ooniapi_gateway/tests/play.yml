@@ -1,0 +1,9 @@
+---
+# Applies the role to the test container itself (in_nest.sh passes the
+# variables).
+- name: Prepare the test host as a gateway
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  roles:
+    - ooniapi_gateway

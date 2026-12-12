@@ -1,0 +1,17 @@
+# Managed by ansible - roles/ooniapi_gateway/templates/sshd-ooniapi-deploy.conf.j2
+{% if ooniapi_gateway_sshd_other_allowed_users %}
+
+# This host only lets in the users its AllowUsers lines list
+# (roles/ssh_users); sshd adds this one to them
+AllowUsers {{ ooniapi_gateway_deploy_user }}
+{% endif %}
+
+# The blue/green deploy job only runs commands and copies files with scp
+Match User {{ ooniapi_gateway_deploy_user }}
+    AllowAgentForwarding no
+    AllowStreamLocalForwarding no
+    AllowTcpForwarding no
+    PermitTTY no
+    PermitTunnel no
+    PermitUserRC no
+    X11Forwarding no
