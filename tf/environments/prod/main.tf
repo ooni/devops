@@ -970,8 +970,9 @@ module "ooniapi_ooniprobe_deployer" {
 
   codepipeline_bucket = aws_s3_bucket.ooniapi_codepipeline_bucket.bucket
 
-  ecs_service_name = module.ooniapi_ooniprobe.ecs_service_name
-  ecs_cluster_name = module.ooniapi_cluster.cluster_name
+  ecs_service_name        = module.ooniapi_ooniprobe.ecs_service_name
+  legacy_ecs_service_name = module.ooniapi_ooniprobe_legacy.ecs_service_name
+  ecs_cluster_name        = module.ooniapi_cluster.cluster_name
 }
 
 module "ooniapi_ooniprobe" {
@@ -1048,8 +1049,9 @@ module "ooniapi_ooniprobe_legacy" {
 
   vpc_id = module.network.vpc_id
 
+  # its image is deployed by ooniapi_ooniprobe_deployer, from the same build as ooniprobe
   service_name             = "ooniprobe-legacy"
-  default_docker_image_url = "ooni/api-ooniprobe:20260921-da8b057f"
+  default_docker_image_url = "ooni/api-ooniprobe:latest-legacy"
   stage                    = local.environment
   dns_zone_ooni_io         = local.dns_zone_ooni_io
   key_name                 = module.adm_iam_roles.oonidevops_key_name
