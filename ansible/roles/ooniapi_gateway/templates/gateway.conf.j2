@@ -69,9 +69,11 @@ proxy_cache_path {{ ooniapi_gateway_cache_dir }}/{{ name }} levels=1:2 keys_zone
                  max_size={{ zone.max_size }} inactive={{ zone.inactive }} use_temp_path=off;
 {% endfor %}
 
+# the default server: it also answers requests for other names, such as
+# health checks addressed to the host's IP
 server {
-  listen 443 ssl http2;
-  listen [::]:443 ssl http2;
+  listen 443 ssl http2 default_server;
+  listen [::]:443 ssl http2 default_server;
   server_name {{ ([ooniapi_gateway_primary_domain] + ooniapi_gateway_extra_server_names) | join(' ') }};
 
   access_log syslog:server=unix:/dev/log,tag=ooniapi_gateway,severity=info ooniapi_gateway_fmt;
@@ -127,6 +129,13 @@ server {
   proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
 
 {% endif %}
+  # the gateway's own health, not a service's
+  location = /health {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
   ## --- generated from routes.yaml, see tasks/main.yml ---
 {% for l in ooniapi_gateway_locations %}
 {% if l.service in service_names %}

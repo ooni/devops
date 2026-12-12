@@ -172,6 +172,7 @@ grep -A3 "PLAY RECAP" "$WORK/ansible-1.log" | tail -2
 check "role applies again" 0 "$(play "$WORK/ansible-2.log")"
 check "second run changes nothing" 0 "$(grep -oE 'changed=[0-9]+' "$WORK/ansible-2.log" | tail -1 | cut -d= -f2)"
 check "nginx config valid" 0 "$(nginx -t >/dev/null 2>&1; echo $?)"
+check "gateway health, for the host's IP" 200 "$(curl -sk --max-time 5 -o /dev/null -w '%{http_code}' https://127.0.0.1/health)"
 check "Valkey runs in the slice" "active $SLICE.slice" "$(systemctl is-active valkey.service) $(systemctl show -p Slice --value valkey.service)"
 check "sshd: no TTY for deploy" "permittty no" "$(sshd -T -C user=deploy,host=$HOST,addr=127.0.0.1 | grep '^permittty ')"
 check "sshd: no forwarding for deploy" "allowtcpforwarding no" "$(sshd -T -C user=deploy,host=$HOST,addr=127.0.0.1 | grep '^allowtcpforwarding ')"
