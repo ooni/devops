@@ -24,6 +24,8 @@
 #                short lived zone (see roles/ooniapi_gateway defaults)
 #   cache_long   gateway only: those of its paths to cache in the long lived zone
 #                instead, for responses of immutable measurements
+#   gateway_only not an ALB rule: the ALB sends these paths to reverseproxy,
+#                as the database can't take them uncached
 
 - name: ooniauth_rule
   priority: 108
@@ -176,3 +178,61 @@
     - "/api/_/url-priorities/update"
     - "/api/v1/url-submission/submit"
     - "/api/v1/url-submission/update-url"
+
+# the private API, ported to oonimeasurements (ooni/backend#1194)
+- name: oonimeasurements_private_1
+  priority: 145
+  service: oonimeasurements
+  paths:
+    - "/api/_/asn_by_month"
+    - "/api/_/countries_by_month"
+    - "/api/_/test_names"
+    - "/api/_/countries"
+    - "/api/_/check_report_id"
+  cache: true
+  gateway_only: true
+
+- name: oonimeasurements_private_2
+  priority: 146
+  service: oonimeasurements
+  paths:
+    - "/api/_/website_networks"
+    - "/api/_/vanilla_tor_stats"
+    - "/api/_/network_stats"
+    - "/api/_/global_overview"
+    - "/api/_/global_overview_by_month"
+  cache: true
+  gateway_only: true
+
+- name: oonimeasurements_private_3
+  priority: 147
+  service: oonimeasurements
+  paths:
+    - "/api/_/circumvention_stats_by_country"
+    - "/api/_/circumvention_runtime_stats"
+    - "/api/_/asnmeta"
+    - "/api/_/networks"
+    - "/api/_/domains"
+  cache: true
+  gateway_only: true
+
+- name: oonimeasurements_private_4
+  priority: 148
+  service: oonimeasurements
+  paths:
+    - "/api/_/country_overview"
+    - "/api/_/website_stats"
+    - "/api/_/website_urls"
+    - "/api/_/domain_metadata"
+    - "/api/_/im_networks"
+  cache: true
+  gateway_only: true
+
+- name: oonimeasurements_private_5
+  priority: 149
+  service: oonimeasurements
+  paths:
+    - "/api/_/im_stats"
+    - "/api/_/test_coverage"
+  cache: true
+  gateway_only: true

@@ -276,7 +276,7 @@ locals {
     testlists        = var.ooniapi_testlists_target_group_arn
   }
 
-  listener_rules = { for r in local.routes : r.name => r }
+  listener_rules = { for r in local.routes : r.name => r if !try(r.gateway_only, false) }
 }
 
 resource "aws_lb_listener_rule" "route" {
