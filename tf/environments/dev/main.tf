@@ -651,7 +651,7 @@ module "ooniapi_ooniprobe_legacy" {
   task_role_policy = local.ooniprobe_s3_policy
 
   # First run should be set on first run to bootstrap the task definition
-  first_run = true
+  # first_run = true
 
   task_memory = 256
 
