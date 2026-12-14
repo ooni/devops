@@ -651,14 +651,14 @@ module "ooniapi_ooniprobe_legacy" {
   task_role_policy = local.ooniprobe_s3_policy
 
   # First run should be set on first run to bootstrap the task definition
-  # first_run = true
+  first_run = true
 
   task_memory = 256
 
   vpc_id = module.network.vpc_id
 
   service_name             = "ooniprobe-legacy"
-  default_docker_image_url = "ooni/api-ooniprobe:20260921-da8b057f"
+  default_docker_image_url = "ooni/api-ooniprobe:20261127-c97490d6"
   stage                    = local.environment
   dns_zone_ooni_io         = local.dns_zone_ooni_io
   key_name                 = module.adm_iam_roles.oonidevops_key_name
