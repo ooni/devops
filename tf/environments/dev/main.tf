@@ -570,7 +570,7 @@ module "ooniapi_ooniprobe_deployer" {
 
   service_name            = "ooniprobe"
   repo                    = "ooni/backend"
-  branch_name             = "master"
+  branch_name             = "test-new-userauth"
   environment             = local.environment
   trigger_paths           = ["ooniapi/services/ooniprobe/**", "ooniapi/common/**"]
   buildspec_path          = "ooniapi/services/ooniprobe/buildspec.yml"
