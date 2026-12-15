@@ -52,6 +52,21 @@ PRIMARY KEY measurement_uid
 ORDER BY (measurement_uid, measurement_start_time, probe_cc, probe_asn, domain)
 SETTINGS index_granularity = 8192;
 
+CREATE TABLE IF NOT EXISTS api_token_usage ON CLUSTER oonidata_cluster
+(
+    `ts` DateTime('UTC'),
+    `user_id` String,
+    `token_hash_prefix` String,
+    `method` LowCardinality(String),
+    `route` LowCardinality(String),
+    `status_code` UInt16,
+    `cost` UInt32
+)
+ENGINE = ReplicatedMergeTree('/clickhouse/{cluster}/tables/{database}/api_token_usage/{shard}', '{replica}')
+PARTITION BY toYYYYMM(ts)
+ORDER BY (user_id, ts)
+SETTINGS index_granularity = 8192;
+
 CREATE TABLE IF NOT EXISTS asnmeta ON CLUSTER oonidata_cluster
 (
     `asn` UInt32,
