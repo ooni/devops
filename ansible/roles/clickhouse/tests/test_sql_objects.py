@@ -163,16 +163,19 @@ class Probe(threading.Thread):
 # --- per-user checks derived from vars ---------------------------------------------------
 
 def granted(user, privilege, database, table):
-    return any(user in g["to"] and privilege in g["privileges"] and database in g["databases"]
+    return any(user in g["to"] and privilege in g["privileges"]
+               and (database in g["databases"] or "*" in g["databases"])
                and (table in g["tables"] or "*" in g["tables"]) for g in V["clickhouse_custom_grants"])
 
 
 def grant_universe():
     """Every database.table the grants name, with "*" as the table `probe`, and extra.t,
-    which no one is granted, so that a too broad grant shows."""
+    which no one is granted, so that a too broad grant shows. Global grants (*.*) add none."""
     tables = {("extra", "t")}
     for g in V["clickhouse_custom_grants"]:
         for d in g["databases"]:
+            if d == "*":
+                continue
             for t in g["tables"]:
                 tables.add((d, "probe" if t == "*" else t))
     return sorted(tables)
