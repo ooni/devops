@@ -1203,8 +1203,7 @@ module "ooniapi_oonimeasurements" {
 
   task_memory = 256
 
-  first_run = true
-  vpc_id    = module.network.vpc_id
+  vpc_id = module.network.vpc_id
 
   service_name             = "oonimeasurements"
   default_docker_image_url = "ooni/api-oonimeasurements:dev"

@@ -1514,8 +1514,7 @@ module "ooniapi_oonimeasurements" {
   task_memory       = 1024
   memory_hard_limit = 3072
 
-  first_run = true
-  vpc_id    = module.network.vpc_id
+  vpc_id = module.network.vpc_id
 
   service_name             = "oonimeasurements"
   default_docker_image_url = "ooni/api-oonimeasurements:latest"
