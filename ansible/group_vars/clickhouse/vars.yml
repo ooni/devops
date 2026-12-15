@@ -284,6 +284,7 @@ clickhouse_custom_users:
     settings:
       - "readonly = 0"
       - "max_memory_usage = 4294967296"  # 4 GiB, as on data2
+      - "max_execution_time = 50"
 
   - name: ooniprobe
     password_type: sha256_hash
