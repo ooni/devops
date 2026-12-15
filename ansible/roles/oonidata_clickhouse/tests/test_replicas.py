@@ -252,8 +252,17 @@ def main():
     set_cluster(three)
     check(ansible("render.yml")[0] == 0, "the clickhouse role renders the configs without data4")
     restart_one_at_a_time(three)
-    compose("stop", "data4")
-    sql("data1", "SYSTEM DROP REPLICA '04'")
+    compose("stop", "-t", "120", "data4")
+    # DROP REPLICA fails until data4's Keeper session expires
+    start = time.time()
+    while True:
+        try:
+            sql("data1", "SYSTEM DROP REPLICA '04'")
+            break
+        except RuntimeError as e:
+            if "because it's active" not in str(e) or time.time() - start > 120:
+                raise
+            time.sleep(5)
     for n in three:
         check(replicas_in_cluster(n) == [f"clickhouse{i}.prod.ooni.io" for i in (1, 2, 3)],
               f"{n} sees three replicas in oonidata_cluster")
