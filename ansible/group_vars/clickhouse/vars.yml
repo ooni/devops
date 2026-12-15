@@ -302,6 +302,14 @@ clickhouse_custom_users:
       - "readonly = 0"
       - "max_memory_usage = 61001001000"  # 61 GB
 
+  - name: airflow
+    password_type: sha256_hash
+    password: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/clickhouse_airflow_password', profile='oonidevops_user_prod') | hash('sha256') }}"
+    networks: ["IP '0.0.0.0/0'"]
+    settings:
+      - "readonly = 0"
+      - "max_memory_usage = 61001001000"  # 61 GB
+
 clickhouse_custom_quotas:
   # Not assigned to the user (no `to`), so each node keeps its current assignment:
   # the API's node, data2, has never had a quota, and these limits were never
@@ -345,6 +353,38 @@ clickhouse_custom_grants:
     tables: [fastpath, obs_web, obs_openvpn, jsonl, new_jsonl]
     privileges: [INSERT]
     to: [fastpath]
+  - databases: [ooni]
+    tables: ["*"]
+    privileges: [SELECT]
+    to: [airflow]
+  - databases: [ooni]
+    tables:
+      - obs_web
+      - obs_web_ctrl
+      - obs_http_middlebox
+      - analysis_web_measurement
+      - event_detector_changepoints
+      - event_detector_cusums
+      - event_detector_v2_changepoints
+      - faulty_measurements
+    privileges: [INSERT]
+    to: [airflow]
+  # For the updaters
+  - databases: [ooni]
+    tables: [asnmeta, citizenlab]
+    privileges: [CREATE TABLE, INSERT, ALTER DELETE]
+    to: [airflow]
+  # Note: the fingerprints_* updaters will follow the same REPLACE PARTITION pattern
+  # and then the listed *_tmp tables here are covered by CREATE ARBITRARY TEMPORARY TABLE
+  # and can be removed
+  - databases: [ooni]
+    tables: [fingerprints_dns, fingerprints_http, fingerprints_dns_tmp, fingerprints_http_tmp]
+    privileges: [CREATE TABLE, DROP TABLE, INSERT]
+    to: [airflow]
+  - databases: ["*"]
+    tables: ["*"]
+    privileges: [CLUSTER, CREATE ARBITRARY TEMPORARY TABLE]
+    to: [airflow]
 
 clickhouse_default_quotas:
   - quota:
