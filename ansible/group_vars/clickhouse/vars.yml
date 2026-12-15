@@ -275,22 +275,14 @@ clickhouse_custom_users:
       - "readonly = 0"
       - "max_memory_usage = 61001001000"  # 61 GB
 
-  # Only SELECT through its grants. Its settings are those of the API's node, data2,
-  # where it was set up by hand with a 4 GiB memory limit and nothing else; the
-  # stricter limits from older vars (1 GB, 30 s, 51000 result rows, ...) were never
-  # in force there and would fail queries the API makes today (e.g. aggregations
-  # with more than 51000 rows). Nothing is CONST, as on data2: a query may set
-  # these (the API's query helpers set max_execution_time on some queries).
-  # readonly = 2, as data1 and data2 have it (from the default profile): the API
-  # only reads, and 2 still lets every query set settings, which ooniapi needs for
-  # the log_comment it puts on each query (common/dependencies.py); readonly = 1
-  # refuses that. A grant added by mistake still can't make it write.
+  # Has read access to all measurement-related tables, write access to the 
+  # api_token_usage table
   - name: oonimeasurements
     password_type: sha256_hash
     password: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/clickhouse_oonimeasurements_password', profile='oonidevops_user_prod') | hash('sha256') }}"
     networks: ["IP '0.0.0.0/0'"]
     settings:
-      - "readonly = 2"
+      - "readonly = 0"
       - "max_memory_usage = 4294967296"  # 4 GiB, as on data2
 
   - name: ooniprobe
@@ -367,6 +359,11 @@ clickhouse_custom_grants:
     tables: [faulty_measurements]
     privileges: [INSERT]
     to: [ooniprobe]
+  # The API records each request made with an API token
+  - databases: [ooni, oonitest]
+    tables: [api_token_usage]
+    privileges: [INSERT]
+    to: [oonimeasurements]
   - databases: [ooni, oonitest]
     tables: [fastpath, obs_web, obs_openvpn, jsonl, new_jsonl]
     privileges: [INSERT]
