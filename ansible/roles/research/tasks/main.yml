@@ -28,7 +28,7 @@
 - name: Create the user that runs the containers
   ansible.builtin.user:
     name: "{{ research_user }}"
-    shell: /bin/bash
+    shell: /usr/sbin/nologin
   register: research_account
 
 - name: Keep the user's services running without a login session
