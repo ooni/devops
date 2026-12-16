@@ -35,6 +35,9 @@ ams-ps.ooni.nu
 #mia-echoth.ooni.nu
 #mia-httpth.ooni.nu
 
+[ovh_xrx]
+research1.ovh-xrx.prod.ooni.nu
+
 [do_fra]
 wc.th.dev.ooni.io
 wcth0.fra1.prod.ooni.io
