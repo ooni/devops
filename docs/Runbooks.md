@@ -1246,6 +1246,7 @@ To remove a replica:
    ```sql
    SYSTEM DROP REPLICA '04'
    ```
+   If it refuses with "because it's active", wait for the host's Keeper session to expire and retry.
 
 A re-imaged replica that keeps its name must also be dropped from Keeper before it's deployed
 again, or creating its replicated tables fails because the replica already exists.

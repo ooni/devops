@@ -225,7 +225,7 @@ module "ooniapi_user" {
 }
 
 
-# GitHub Actions OIDC identity provider. 
+# GitHub Actions OIDC identity provider.
 # It lets ooni/* GitHub workflows assume IAM roles via OIDC with no
 # long-lived access keys.
 resource "aws_iam_openid_connect_provider" "github_actions" {
@@ -251,6 +251,11 @@ data "aws_ssm_parameter" "jwt_secret_legacy" {
 
 data "aws_ssm_parameter" "oonipg_url" {
   name = "/oonidevops/secrets/ooni-tier0-postgres/postgresql_write_url"
+}
+
+# Manually managed: credentials of the read-only postgres user
+data "aws_ssm_parameter" "oonipg_readonly_url" {
+  name = "/oonidevops/secrets/ooni-tier0-postgres/postgresql_readonly_url"
 }
 
 data "aws_ssm_parameter" "clickhouse_oonimeasurements_url" {
@@ -1505,8 +1510,7 @@ module "ooniapi_oonimeasurements" {
   task_memory       = 1024
   memory_hard_limit = 3072
 
-  first_run = true
-  vpc_id    = module.network.vpc_id
+  vpc_id = module.network.vpc_id
 
   service_name             = "oonimeasurements"
   default_docker_image_url = "ooni/api-oonimeasurements:latest"
@@ -1517,6 +1521,7 @@ module "ooniapi_oonimeasurements" {
   # ecs_cluster_id           = module.ooniapi_cluster.cluster_id
 
   task_secrets = {
+    POSTGRESQL_URL              = data.aws_ssm_parameter.oonipg_readonly_url.arn
     JWT_ENCRYPTION_KEY          = data.aws_ssm_parameter.jwt_secret.arn
     PROMETHEUS_METRICS_PASSWORD = data.aws_ssm_parameter.prometheus_metrics_password.arn
     CLICKHOUSE_URL              = data.aws_ssm_parameter.clickhouse_oonimeasurements_url.arn
