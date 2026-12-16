@@ -4,8 +4,16 @@ research_id_domain: id.research.ooni.org
 
 marimohub_version: "0.7.5"
 marimohub_sandbox_image: ghcr.io/marimo-team/marimo-sandbox:py3.13-marimo0.26.1
+# the sandbox image plus a forward of localhost to the host's ClickHouse
+research_notebook_image: "localhost/research-notebook:{{ marimohub_sandbox_image.split(':') | last }}"
 pocket_id_version: "v3.2.0"
 caddy_version: "2.11"
+# same as the cluster, see group_vars/clickhouse
+research_clickhouse_version: "25.3.14.14"
+
+research_clickhouse_remote: clickhouse1.prod.ooni.io
+research_clickhouse_remote_user: notebook
+research_clickhouse_remote_password: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/clickhouse_notebook_password', profile='oonidevops_user_prod') }}"
 
 research_r2_bucket: ooni-research
 # https://<account_id>.r2.cloudflarestorage.com

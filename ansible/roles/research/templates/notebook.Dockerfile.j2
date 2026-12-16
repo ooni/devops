@@ -1,0 +1,8 @@
+# Makes the host's ClickHouse reachable on localhost from inside the notebooks
+FROM {{ marimohub_sandbox_image }}
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends socat \
+ && rm -rf /var/lib/apt/lists/*
+USER appuser
+ENTRYPOINT ["sh", "-c", "for p in 8123 9000; do socat TCP-LISTEN:$p,bind=127.0.0.1,fork,reuseaddr TCP:host.containers.internal:$p & done; exec \"$@\"", "--"]

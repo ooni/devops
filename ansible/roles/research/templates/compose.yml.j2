@@ -1,4 +1,4 @@
-# Everything is on the host network, only caddy listens on a public address
+# Everything is on the host network, the firewall only lets the public reach caddy
 services:
   caddy:
     image: docker.io/library/caddy:{{ caddy_version }}
@@ -26,6 +26,19 @@ services:
     volumes:
       - /run/podman:/run/podman
 
+  # Read-only, passwordless proxy to the tables on {{ research_clickhouse_remote }}
+  clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:{{ research_clickhouse_version }}
+    network_mode: host
+    restart: always
+    env_file: clickhouse.env
+    volumes:
+      - ./clickhouse-config.xml:/etc/clickhouse-server/config.d/research.xml:ro
+      - ./clickhouse-users.xml:/etc/clickhouse-server/users.d/research.xml:ro
+      - ./clickhouse-tables.sh:/docker-entrypoint-initdb.d/tables.sh:ro
+      - clickhouse-data:/var/lib/clickhouse
+
 volumes:
   caddy-data:
   pocket-id-data:
+  clickhouse-data:

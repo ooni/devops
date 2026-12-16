@@ -25,16 +25,38 @@ two runs.
    | `oidc_client_id`           | `changeme` for now                              |
    | `oidc_client_secret`       | `changeme` for now                              |
 
-3. Apply terraform, so that Caddy can get its certificates, then run
+   `clickhouse_notebook_password`, one level up, is already there for the
+   ClickHouse cluster.
+
+3. Let research1 through the firewall of the ClickHouse servers, or the
+   ClickHouse container will keep restarting:
+   `./play deploy-clickhouse.yml -i inventory --tags nftables`
+4. Apply terraform, so that Caddy can get its certificates, then run
    `deploy-research.yml`.
-4. Right away, create the admin account on https://id.research.ooni.org/signup/setup:
+5. Right away, create the admin account on https://id.research.ooni.org/signup/setup:
    until then anyone can.
-5. In Pocket ID create an OIDC client with the callback URL
+6. In Pocket ID create an OIDC client with the callback URL
    `https://research.ooni.org/api/auth/callback` and allow the groups
    that should have access to it.
-6. Put the client ID and secret in SSM and run `deploy-research.yml` again.
+7. Put the client ID and secret in SSM and run `deploy-research.yml` again.
 
 marimohub rejects users whose email is not marked as verified in Pocket ID.
+
+## ClickHouse
+
+Notebooks can query every table that the `notebook` user can read on
+clickhouse1.prod.ooni.io through `localhost`, on port 8123 (HTTP) or 9000
+(native), with no user or password. It is read-only and the default database is
+`ooni`:
+
+```python
+import clickhouse_connect
+client = clickhouse_connect.get_client(host="localhost")
+client.query_df("SELECT probe_cc, count() FROM obs_web GROUP BY probe_cc")
+```
+
+The list of tables and their columns is read when the container starts. If they
+change on clickhouse1, run `podman restart research_clickhouse_1`.
 
 ## Good to know
 
