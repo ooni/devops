@@ -243,6 +243,31 @@ resource "aws_alb_listener" "ooniapi_listener_https" {
   tags = var.tags
 }
 
+# No OONI client uses geolookup and it was being abused: answer it here,
+# before any rule or the default action can send it to a service
+resource "aws_alb_listener_rule" "ooniapi_geolookup_gone" {
+  listener_arn = aws_alb_listener.ooniapi_listener_https.arn
+  priority     = 85
+
+  action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "application/json"
+      message_body = "{\"error\": \"this endpoint has been removed\"}"
+      status_code  = "410"
+    }
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/geolookup*"]
+    }
+  }
+
+  tags = var.tags
+}
+
 resource "aws_alb_listener_rule" "ooniapi_th" {
   listener_arn = aws_alb_listener.ooniapi_listener_https.arn
   priority     = 90
@@ -468,7 +493,6 @@ resource "aws_lb_listener_rule" "ooniapi_ooniprobe_rule_4" {
     path_pattern {
       values = [
         "/bouncer/net-tests*",
-        "/api/v1/geolookup*",
         "/api/v1/collectors*",
         "/api/v1/test-list/tor-targets",
         "/api/v1/test-list/psiphon-config"

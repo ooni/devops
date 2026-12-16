@@ -3,6 +3,7 @@
   command: "{{ node_exporter_bin_path }} --version"
   failed_when: false
   changed_when: false
+  check_mode: false  # read-only, so --check sees the installed version
   register: node_exporter_version_check
   tags:
     - prometheus_node_exporter

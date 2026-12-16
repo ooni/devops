@@ -208,6 +208,11 @@ data "aws_ssm_parameter" "oonipg_url" {
   name = "/oonidevops/secrets/ooni-tier0-postgres/postgresql_write_url"
 }
 
+# Manually managed: credentials of the read-only postgres user 
+data "aws_ssm_parameter" "oonipg_readonly_url" {
+  name = "/oonidevops/secrets/ooni-tier0-postgres/postgresql_readonly_url"
+}
+
 # Manually managed with the AWS console
 data "aws_ssm_parameter" "prometheus_metrics_password" {
   name = "/oonidevops/ooni_services/prometheus_metrics_password"
@@ -570,7 +575,7 @@ module "ooniapi_ooniprobe_deployer" {
 
   service_name            = "ooniprobe"
   repo                    = "ooni/backend"
-  branch_name             = "master"
+  branch_name             = "test-new-userauth"
   environment             = local.environment
   trigger_paths           = ["ooniapi/services/ooniprobe/**", "ooniapi/common/**"]
   buildspec_path          = "ooniapi/services/ooniprobe/buildspec.yml"
@@ -658,7 +663,7 @@ module "ooniapi_ooniprobe_legacy" {
   vpc_id = module.network.vpc_id
 
   service_name             = "ooniprobe-legacy"
-  default_docker_image_url = "ooni/api-ooniprobe:20260921-da8b057f"
+  default_docker_image_url = "ooni/api-ooniprobe:20261127-c97490d6"
   stage                    = local.environment
   dns_zone_ooni_io         = local.dns_zone_ooni_io
   key_name                 = module.adm_iam_roles.oonidevops_key_name
@@ -1198,8 +1203,7 @@ module "ooniapi_oonimeasurements" {
 
   task_memory = 256
 
-  first_run = true
-  vpc_id    = module.network.vpc_id
+  vpc_id = module.network.vpc_id
 
   service_name             = "oonimeasurements"
   default_docker_image_url = "ooni/api-oonimeasurements:dev"
@@ -1209,6 +1213,7 @@ module "ooniapi_oonimeasurements" {
   ecs_cluster_id           = module.oonitier1plus_cluster.cluster_id
 
   task_secrets = {
+    POSTGRESQL_URL              = data.aws_ssm_parameter.oonipg_readonly_url.arn
     JWT_ENCRYPTION_KEY          = data.aws_ssm_parameter.jwt_secret.arn
     PROMETHEUS_METRICS_PASSWORD = data.aws_ssm_parameter.prometheus_metrics_password.arn
     CLICKHOUSE_URL              = data.aws_ssm_parameter.clickhouse_oonimeasurements_url.arn # TEMP: point dev at prod db, revert to clickhouse_oonimeasurements_test_url
