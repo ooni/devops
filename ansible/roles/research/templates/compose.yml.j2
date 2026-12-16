@@ -1,4 +1,5 @@
-# Everything is on the host network, the firewall only lets the public reach caddy
+# Runs as the {{ research_user }} user, with rootless podman.
+# Everything is on the host network, only caddy listens on a public address
 services:
   caddy:
     image: docker.io/library/caddy:{{ caddy_version }}
@@ -24,7 +25,7 @@ services:
     stop_grace_period: 140s
     env_file: marimohub.env
     volumes:
-      - /run/podman:/run/podman
+      - /run/user/{{ research_account.uid }}/podman:/run/podman
 
   # Read-only, passwordless proxy to the tables on {{ research_clickhouse_remote }}
   clickhouse:
@@ -33,7 +34,8 @@ services:
     restart: always
     env_file: clickhouse.env
     volumes:
-      - ./clickhouse-config.xml:/etc/clickhouse-server/config.d/research.xml:ro
+      # replaces the image's config that listens on all addresses
+      - ./clickhouse-config.xml:/etc/clickhouse-server/config.d/docker_related_config.xml:ro
       - ./clickhouse-users.xml:/etc/clickhouse-server/users.d/research.xml:ro
       - ./clickhouse-tables.sh:/docker-entrypoint-initdb.d/tables.sh:ro
       - clickhouse-data:/var/lib/clickhouse

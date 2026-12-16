@@ -3,7 +3,7 @@
 [marimohub](https://marimohub.docs.marimo.io/) on https://research.ooni.org, with
 [Pocket ID](https://pocket-id.org/) on https://id.research.ooni.org for login,
 Cloudflare R2 for storage and Caddy for TLS. It all runs with podman-compose
-from `/opt/research`.
+from `/opt/research`, with rootless podman as the `research` user.
 
 ## First deploy
 
@@ -56,12 +56,16 @@ client.query_df("SELECT probe_cc, count() FROM obs_web GROUP BY probe_cc")
 ```
 
 The list of tables and their columns is read when the container starts. If they
-change on clickhouse1, run `podman restart research_clickhouse_1`.
+change on clickhouse1, run `podman restart research_clickhouse_1` as
+the research user, see below.
 
 ## Good to know
 
 - Pocket ID's database (users and passkeys) is in the `pocket-id-data` podman
   volume on the host and is not backed up. Notebooks are in R2.
+- The containers are only visible to the research user, so podman has to be run
+  as it: `cd / && sudo -u research XDG_RUNTIME_DIR=/run/user/$(id -u research) podman ps`
 - Notebook code runs on the same origin as the hub, and the hub has access to
-  the root podman socket. Only give accounts to people you would trust with
-  the host.
+  the research user's podman socket. Only give accounts to people you would
+  trust with everything that user can access, including the R2 and ClickHouse
+  credentials.

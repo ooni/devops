@@ -12,8 +12,6 @@
             <networks>
                 <ip>127.0.0.1</ip>
                 <ip>::1</ip>
-                <!-- podman's default network -->
-                <ip>10.88.0.0/16</ip>
             </networks>
             <profile>notebook</profile>
             <quota>default</quota>
@@ -23,9 +21,10 @@
                 <query>GRANT CREATE TEMPORARY TABLE ON *.*</query>
             </grants>
         </default>
-        <!-- creates the tables, see clickhouse-tables.sh -->
+        <!-- creates the tables, see clickhouse-tables.sh. Notebooks connect from
+             127.0.0.1 too, so it needs a password -->
         <admin>
-            <password></password>
+            <password from_env="CLICKHOUSE_ADMIN_PASSWORD"/>
             <networks>
                 <ip>127.0.0.1</ip>
                 <ip>::1</ip>

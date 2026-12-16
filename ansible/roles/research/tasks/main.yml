@@ -1,36 +1,12 @@
 ---
+# acl: lets ansible run tasks as the unprivileged research user
 - name: Install podman-compose
   ansible.builtin.apt:
-    name: podman-compose
+    name:
+      - podman-compose
+      - acl
 
-# nftables.conf starts with `flush ruleset`, which also drops podman's NAT rules
-- name: Create nftables drop-in directory
-  ansible.builtin.file:
-    path: /etc/systemd/system/nftables.service.d
-    state: directory
-    mode: "0755"
-
-- name: Restore podman network rules when nftables is reloaded
-  ansible.builtin.copy:
-    dest: /etc/systemd/system/nftables.service.d/podman.conf
-    content: |
-      [Service]
-      ExecReload=-/usr/bin/podman network reload --all
-    mode: "0644"
-
-# podman.socket: marimohub starts the notebook containers through it
-# podman-restart: starts `restart: always` containers on boot
-- name: Enable podman services
-  ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    enabled: true
-    state: started
-    daemon_reload: true
-  loop:
-    - podman.socket
-    - podman-restart.service
-
-- name: Allow HTTP and HTTPS, and ClickHouse from the notebooks
+- name: Allow HTTP and HTTPS
   ansible.builtin.include_role:
     name: nftables
   vars:
@@ -41,21 +17,45 @@
       - name: 443
         rules:
           - add rule inet filter input tcp dport 443 counter accept comment "incoming HTTPS"
-      - name: podman-clickhouse
-        rules:
-          - add rule inet filter input iifname "podman0" tcp dport { 8123, 9000 } counter accept comment "clickhouse from the notebook containers"
+
+- name: Let unprivileged users listen on ports 80 and up, for caddy
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_unprivileged_port_start
+    value: "80"
+    sysctl_file: /etc/sysctl.d/60-research.conf
+
+# not a system user, those don't get the subordinate uids rootless podman needs
+- name: Create the user that runs the containers
+  ansible.builtin.user:
+    name: "{{ research_user }}"
+    shell: /bin/bash
+  register: research_account
+
+- name: Keep the user's services running without a login session
+  ansible.builtin.command:
+    cmd: loginctl enable-linger {{ research_user }}
+    creates: /var/lib/systemd/linger/{{ research_user }}
+
+- name: Wait for the user's systemd
+  ansible.builtin.wait_for:
+    path: /run/user/{{ research_account.uid }}/bus
+    timeout: 30
 
 - name: Create research directory
   ansible.builtin.file:
     path: "{{ research_dir }}"
     state: directory
+    owner: "{{ research_user }}"
+    group: "{{ research_user }}"
     mode: "0700"
 
 - name: Write config files
   ansible.builtin.template:
     src: "{{ item }}.j2"
     dest: "{{ research_dir }}/{{ item }}"
-    # {{ research_dir }} is only accessible to root
+    owner: "{{ research_user }}"
+    group: "{{ research_user }}"
+    # the directory is only accessible to the research user
     mode: "{{ '0600' if item.endswith('.env') else '0644' }}"
   loop:
     - compose.yml
@@ -63,26 +63,40 @@
     - Caddyfile
     - marimohub.env
     - pocket-id.env
-    - notebook.Dockerfile
     - clickhouse.env
     - clickhouse-config.xml
     - clickhouse-users.xml
     - clickhouse-tables.sh
   register: research_config
-  tags:
-    - config
 
-- name: Build the notebook image
-  ansible.builtin.command:
-    cmd: podman build -t {{ research_notebook_image }} -f notebook.Dockerfile .
-    chdir: "{{ research_dir }}"
-  changed_when: research_config.changed
+- name: Run the containers as the research user
+  become: true
+  become_user: "{{ research_user }}"
+  environment:
+    XDG_RUNTIME_DIR: /run/user/{{ research_account.uid }}
+  block:
+    # podman.socket: marimohub starts the notebook containers through it
+    # podman-restart: starts `restart: always` containers on boot
+    - name: Enable podman services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        scope: user
+        enabled: true
+        state: started
+      loop:
+        - podman.socket
+        - podman-restart.service
 
-# podman-compose does not notice changes in the files mounted into the containers
-- name: Start containers
-  ansible.builtin.command:
-    cmd: podman-compose up -d --build {{ '--force-recreate' if research_config.changed else '' }}
-    chdir: "{{ research_dir }}"
-  changed_when: research_config.changed
-  tags:
-    - config
+    - name: Pull the notebook image
+      ansible.builtin.command:
+        cmd: podman pull {{ marimohub_sandbox_image }}
+        chdir: "{{ research_dir }}"
+      register: research_pull
+      changed_when: "'Copying blob' in research_pull.stderr"
+
+    # podman-compose does not notice changes in the files mounted into the containers
+    - name: Start containers
+      ansible.builtin.command:
+        cmd: podman-compose up -d --build {{ '--force-recreate' if research_config.changed else '' }}
+        chdir: "{{ research_dir }}"
+      changed_when: research_config.changed

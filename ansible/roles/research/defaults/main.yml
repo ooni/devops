@@ -1,11 +1,10 @@
 research_dir: /opt/research
+research_user: research
 research_domain: research.ooni.org
 research_id_domain: id.research.ooni.org
 
 marimohub_version: "0.7.5"
 marimohub_sandbox_image: ghcr.io/marimo-team/marimo-sandbox:py3.13-marimo0.26.1
-# the sandbox image plus a forward of localhost to the host's ClickHouse
-research_notebook_image: "localhost/research-notebook:{{ marimohub_sandbox_image.split(':') | last }}"
 pocket_id_version: "v3.2.0"
 caddy_version: "2.11"
 # same as the cluster, see group_vars/clickhouse

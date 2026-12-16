@@ -4,11 +4,11 @@ tables="cluster(remote, system.tables)
   WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA')
     AND name NOT LIKE '.inner%' AND NOT is_temporary"
 
-statements=$(clickhouse-client --host 127.0.0.1 --user admin --format TSVRaw --query "
+statements=$(clickhouse-client --host 127.0.0.1 --user admin --password "$CLICKHOUSE_ADMIN_PASSWORD" --format TSVRaw --query "
   SELECT DISTINCT format('DROP DATABASE IF EXISTS \`{0}\` SYNC; CREATE DATABASE \`{0}\`;', database)
   FROM $tables;
   SELECT format('CREATE TABLE \`{0}\`.\`{1}\` ENGINE = Distributed(remote, \`{0}\`, \`{1}\`);', database, name)
   FROM $tables;")
 
 # one table that can't be mirrored should not prevent the others from being
-clickhouse-client --host 127.0.0.1 --user admin --ignore-error --query "$statements" || true
+clickhouse-client --host 127.0.0.1 --user admin --password "$CLICKHOUSE_ADMIN_PASSWORD" --ignore-error --query "$statements" || true
