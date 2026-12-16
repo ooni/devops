@@ -624,7 +624,7 @@ module "ooniapi_ooniprobe" {
     PSIPHON_CONFIG                 = "psiphon_config.json"
     ANONC_MANIFEST_BUCKET          = aws_s3_bucket.anoncred_manifests.bucket
     ANONC_MANIFEST_FILE            = "manifest.json"
-    MINIMUM_ANONC_PROTOCOL_VERSION = "0.4.0"
+    MINIMUM_ANONC_PROTOCOL_VERSION = "0.2.0"
   }
 
   ooniapi_service_security_groups = [
@@ -679,15 +679,16 @@ module "ooniapi_ooniprobe_legacy" {
   }
 
   task_environment = {
-    FASTPATH_URL          = "http://fastpath.${local.environment}.ooni.io:8472"
-    FASTPATH_URLS         = jsonencode([for h in local.fastpath_hosts : "http://${h}:8472"])
-    FAILED_REPORTS_BUCKET = aws_s3_bucket.ooniprobe_failed_reports.bucket
-    COLLECTOR_ID          = 3 # use a different one in prod
-    CONFIG_BUCKET         = aws_s3_bucket.ooni_private_config_bucket.bucket
-    TOR_TARGETS           = "tor_targets.json"
-    PSIPHON_CONFIG        = "psiphon_config.json"
-    ANONC_MANIFEST_BUCKET = aws_s3_bucket.anoncred_manifests.bucket
-    ANONC_MANIFEST_FILE   = "manifest.json"
+    FASTPATH_URL                   = "http://fastpath.${local.environment}.ooni.io:8472"
+    FASTPATH_URLS                  = jsonencode([for h in local.fastpath_hosts : "http://${h}:8472"])
+    FAILED_REPORTS_BUCKET          = aws_s3_bucket.ooniprobe_failed_reports.bucket
+    COLLECTOR_ID                   = 3 # use a different one in prod
+    CONFIG_BUCKET                  = aws_s3_bucket.ooni_private_config_bucket.bucket
+    TOR_TARGETS                    = "tor_targets.json"
+    PSIPHON_CONFIG                 = "psiphon_config.json"
+    ANONC_MANIFEST_BUCKET          = aws_s3_bucket.anoncred_manifests.bucket
+    ANONC_MANIFEST_FILE            = "manifest.json"
+    MINIMUM_ANONC_PROTOCOL_VERSION = "0.1.0"
   }
 
   ooniapi_service_security_groups = [
