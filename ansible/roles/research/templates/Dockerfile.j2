@@ -1,0 +1,6 @@
+# The marimohub image does not ship the podman client it needs to start notebooks
+FROM ghcr.io/marimo-team/marimohub:{{ marimohub_version }}
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends podman-remote \
+ && ln -s /usr/bin/podman-remote /usr/local/bin/podman \
+ && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,74 @@
+---
+- name: Install podman-compose
+  ansible.builtin.apt:
+    name: podman-compose
+
+# nftables.conf starts with `flush ruleset`, which also drops podman's NAT rules
+- name: Create nftables drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    mode: "0755"
+
+- name: Restore podman network rules when nftables is reloaded
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/podman.conf
+    content: |
+      [Service]
+      ExecReload=-/usr/bin/podman network reload --all
+    mode: "0644"
+
+# podman.socket: marimohub starts the notebook containers through it
+# podman-restart: starts `restart: always` containers on boot
+- name: Enable podman services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop:
+    - podman.socket
+    - podman-restart.service
+
+- name: Allow HTTP and HTTPS
+  ansible.builtin.include_role:
+    name: nftables
+  vars:
+    nft_rules_tcp:
+      - name: 80
+        rules:
+          - add rule inet filter input tcp dport 80 counter accept comment "incoming HTTP"
+      - name: 443
+        rules:
+          - add rule inet filter input tcp dport 443 counter accept comment "incoming HTTPS"
+
+- name: Create research directory
+  ansible.builtin.file:
+    path: "{{ research_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Write config files
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ research_dir }}/{{ item }}"
+    mode: "0600"
+  loop:
+    - compose.yml
+    - Dockerfile
+    - Caddyfile
+    - marimohub.env
+    - pocket-id.env
+  register: research_config
+
+- name: Pull the notebook image
+  ansible.builtin.command: podman pull {{ marimohub_sandbox_image }}
+  register: research_pull
+  changed_when: "'Copying blob' in research_pull.stderr"
+
+# podman-compose does not notice changes in the env files or the Caddyfile
+- name: Start containers
+  ansible.builtin.command:
+    cmd: podman-compose up -d --build {{ '--force-recreate' if research_config.changed else '' }}
+    chdir: "{{ research_dir }}"
+  changed_when: research_config.changed

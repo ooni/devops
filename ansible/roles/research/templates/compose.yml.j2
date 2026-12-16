@@ -1,0 +1,31 @@
+# Everything is on the host network, only caddy listens on a public address
+services:
+  caddy:
+    image: docker.io/library/caddy:{{ caddy_version }}
+    network_mode: host
+    restart: always
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:{{ pocket_id_version }}
+    network_mode: host
+    restart: always
+    env_file: pocket-id.env
+    volumes:
+      - pocket-id-data:/app/data
+
+  marimohub:
+    build: .
+    image: localhost/marimohub:{{ marimohub_version }}
+    network_mode: host
+    restart: always
+    stop_grace_period: 140s
+    env_file: marimohub.env
+    volumes:
+      - /run/podman:/run/podman
+
+volumes:
+  caddy-data:
+  pocket-id-data:
