@@ -68,15 +68,9 @@ jobs:
         # stderr), so that a failure fails the job and shows in the comment
         run: |
           set +e
-          terraform validate -no-color 2>&1 | tee "$RUNNER_TEMP/validate.txt"
-          status=${PIPESTATUS[0]}
-          {
-            echo "terraform_validate<<EOF"
-            echo "\$ terraform validate"
-            cat "$RUNNER_TEMP/validate.txt"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-          exit $status
+          echo "\$ terraform validate" > "$RUNNER_TEMP/terraform_validate.txt"
+          terraform validate -no-color 2>&1 | tee -a "$RUNNER_TEMP/terraform_validate.txt"
+          exit ${PIPESTATUS[0]}
 
       - name: Terraform Plan
         id: plan
@@ -106,9 +100,16 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            let terraformPlanOutput = require('fs').readFileSync(`${process.env.RUNNER_TEMP}/terraform_plan.txt`, 'utf8');
+            // Outputs are read from files, never pasted into this script. A step
+            // that did not run (init or validate failed) left no file.
+            const fs = require('fs');
+            const readOutput = name => {
+              const path = `${process.env.RUNNER_TEMP}/${name}.txt`;
+              return fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : '';
+            };
+            let terraformPlanOutput = readOutput('terraform_plan');
             const terraformApplyOutput = `${{ steps.apply.outputs.terraform_apply }}`;
-            const terraformValidateOutput = `${{ steps.validate.outputs.terraform_validate }}`;
+            const terraformValidateOutput = readOutput('terraform_validate');
 
             const terraformPlanPlanLine = terraformPlanOutput.split('\n').find(line => line.startsWith('Plan:'));
             const terraformApplyPlanLine = terraformApplyOutput.split('\n').find(line => line.startsWith('Plan:'));
