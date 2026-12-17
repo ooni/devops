@@ -184,6 +184,10 @@ def backup_url(bucket, table, chain, name):
     return f"http://minio:9000/{bucket}/prod/ooni/{table}/{chain}/{name}"
 
 
+KEYS = "'testkey', 'testsecret123'"
+SAME_KEYS = " SETTINGS use_same_s3_credentials_for_base_backup = 1"
+
+
 def test_incremental_and_restore():
     print("== 3. incrementals, and restoring each backup of a chain")
     # for step 4: a table created on data1 alone, which no job backs up
@@ -201,17 +205,24 @@ def test_incremental_and_restore():
     ch("CREATE DATABASE restored")
     for i, (name, state) in enumerate(zip(names, states)):
         what = "the full" if i == 0 else f"incremental {i}"
-        ch(f"RESTORE TABLE ooni.fastpath AS restored.fastpath_{i} FROM S3('{backup_url(MEASUREMENTS, 'fastpath', chain, name)}')")
+        ch(f"RESTORE TABLE ooni.fastpath AS restored.fastpath_{i} FROM S3('{backup_url(MEASUREMENTS, 'fastpath', chain, name)}', {KEYS}){SAME_KEYS}")
         check(digest(f"restored.fastpath_{i}") == state, f"{what} restores fastpath as it was then ({state.split()[0]} rows)")
 
     # EmbeddedRocksDB: BACKUP keeps only the schema, the rows are in data.native.zst (the runbook's steps 2 and 3)
     c = chains(MEASUREMENTS, "test_groups")
     chain = max(ch_ for ch_, b in c.items() if any(b.values()))
     url = backup_url(MEASUREMENTS, "test_groups", chain, max(n for n, ok in c[chain].items() if ok))
-    ch(f"RESTORE TABLE ooni.test_groups AS restored.test_groups FROM S3('{url}')")
-    ch(f"INSERT INTO restored.test_groups SELECT * FROM s3('{url}/data.native.zst', 'Native')")
+    ch(f"RESTORE TABLE ooni.test_groups AS restored.test_groups FROM S3('{url}', {KEYS})")
+    ch(f"INSERT INTO restored.test_groups SELECT * FROM s3('{url}/data.native.zst', {KEYS}, 'Native')")
     check(digest("restored.test_groups") == digest("ooni.test_groups"),
           "test_groups (EmbeddedRocksDB) restores with its exported rows")
+
+    ch("SYSTEM FLUSH LOGS")
+    logged = ch("SELECT count() FROM system.query_log WHERE query LIKE '%testsecret123%' AND query NOT LIKE '%query_log%'")
+    check(logged == "0", "query_log hides the bucket secret")
+    if tuple(map(int, ch("SELECT version()").split(".")[:2])) >= (25, 8):  # before 25.8, .backup records the keys
+        leaked = [k for k in keys(MEASUREMENTS, "prod/") if b"testsecret123" in s3.get_object(Bucket=MEASUREMENTS, Key=k)["Body"].read()]
+        check(not leaked, f"no object in the bucket holds the secret: {leaked[:3]}")
 
 
 def test_not_backed_up_alert():
@@ -266,7 +277,7 @@ def test_restart_during_full():
     check(previous in c and old not in c and len(c) == 2 and all(all(b.values()) for b in c.values()),
           f"it took the full and pruned {old}: chains {sorted(c)}")
     new = max(c)
-    ch(f"RESTORE TABLE ooni.obs_web AS restored.obs_web FROM S3('{backup_url(MEASUREMENTS, 'obs_web', new, new)}')")
+    ch(f"RESTORE TABLE ooni.obs_web AS restored.obs_web FROM S3('{backup_url(MEASUREMENTS, 'obs_web', new, new)}', {KEYS})")
     check(digest("restored.obs_web") == digest("ooni.obs_web"), f"the new full {new} restores obs_web")
 
 

@@ -227,14 +227,12 @@ prod/ooni/<table>/<chain>/<backup>/          native backup (first one is full)
 prod/ooni/<table>/<chain>/KEEP-<label>       pinned chain, never pruned
 ```
 
-Never put S3 keys in `BACKUP`/`RESTORE`/`s3()` queries: an incremental
-backup stores its `base_backup` argument, keys included, in plain text in
-its `.backup` file. ClickHouse gets the keys from
-`/etc/clickhouse-server/config.d/ooni_backup_s3.xml`. It rereads config.d by
-itself within seconds of a change, and the role runs `SYSTEM RELOAD CONFIG`
-after changing the file. `systemctl reload clickhouse-server` doesn't reload
-anything: ClickHouse takes the SIGHUP it sends as a request to reopen its
-logs.
+The backup script passes the bucket keys in its `BACKUP` and `s3()` queries;
+ClickHouse's config has none, so other ClickHouse users can't reach the bucket.
+`query_log` hides them. Before 25.8, each incremental's `.backup` file records
+them in plain text: don't publish the bucket, and rotate the keys after the
+upgrade to 25.8. A node that had the old `config.d/ooni_backup_s3.xml` and has
+run no S3 query since it started keeps those keys until it restarts.
 
 ClickHouse cancels running backups when it stops
 (`shutdown_wait_backups_and_restores` off, in `config.d/ooni_backup_shutdown.xml`),
@@ -437,10 +435,13 @@ enforced, look at `access_control_improvements` in the server's config
 config.
 
 ### Restoring
-The target server needs `ooni_backup_s3.xml` in `config.d` (the role
-installs it). `ooni-clickhouse-backup list` prints the latest backup URL of
-each table. Restoring the latest incremental restores the whole chain. Run
-the queries as admin: the `backup` user can't restore.
+Pass the keys from `/etc/ooni/clickhouse-backup.json` in the query, with
+`use_same_s3_credentials_for_base_backup` for incrementals:
+`RESTORE TABLE ... FROM S3('<url>', '<key id>', '<secret>') SETTINGS
+use_same_s3_credentials_for_base_backup = 1`. `ooni-clickhouse-backup list`
+prints the latest backup URL of each table. Restoring the latest incremental
+restores the whole chain. Run the queries as admin: the `backup` user can't
+restore.
 
 1. The database isn't part of a table backup:
    ```sql
@@ -453,12 +454,13 @@ the queries as admin: the `backup` user can't restore.
    `REPLICA_ALREADY_EXISTS`: drop it (`DROP TABLE ... SYNC`) or restore on
    another server.
    ```sql
-   RESTORE TABLE ooni.obs_web FROM S3('https://<account id>.r2.cloudflarestorage.com/ooni-clickhouse-backup/prod/ooni/obs_web/<chain>/<backup>')
+   RESTORE TABLE ooni.obs_web FROM S3('https://<account id>.r2.cloudflarestorage.com/ooni-clickhouse-backup/prod/ooni/obs_web/<chain>/<backup>', '<key id>', '<secret>')
+   SETTINGS use_same_s3_credentials_for_base_backup = 1
    ```
 3. For EmbeddedRocksDB and Join tables (`test_groups`), load the rows too:
    ```sql
    INSERT INTO ooni.test_groups
-   SELECT * FROM s3('<backup URL>/data.native.zst', 'Native')
+   SELECT * FROM s3('<backup URL>/data.native.zst', '<key id>', '<secret>', 'Native')
    ```
 4. On the other replicas, create replicated tables with the same
    `SHOW CREATE TABLE` statement; they fetch the data from the restored node.

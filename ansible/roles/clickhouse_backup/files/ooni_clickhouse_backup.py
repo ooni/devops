@@ -31,9 +31,8 @@ Why the data export: BACKUP writes only the CREATE statement for
 EmbeddedRocksDB and Join tables (checked on 24.8.6.70), so their rows are
 exported separately in Native format.
 
-ClickHouse reads the bucket credentials from an <s3> endpoint in its config
-(config.d/ooni_backup_s3.xml); this script only uses them itself, through
-boto3, to list and delete backups.
+The bucket keys go in each BACKUP and s3() query, not in ClickHouse's config,
+where any user with the S3 grant could use them.
 
 Commands:
     run [--job J ...] [--full] [--table T ...] [--keep LABEL]
@@ -113,10 +112,11 @@ class ClickHouseDown(RuntimeError):
 class ClickHouse:
     """Minimal client for the HTTP interface"""
 
-    def __init__(self, url: str, user: str, password: str):
+    def __init__(self, url: str, user: str, password: str, secrets: tuple = ()):
         self.url = url.rstrip("/") + "/"
         self.user = user
         self.password = password
+        self.secrets = [s for s in secrets if s]
 
     def query(self, sql: str, settings: dict = None, timeout: float = 600) -> str:
         url = self.url
@@ -131,6 +131,8 @@ class ClickHouse:
                 return resp.read().decode()
         except urllib.error.HTTPError as e:
             body = e.read().decode(errors="replace").strip()
+            for s in self.secrets:  # an error can quote the query
+                body = body.replace(s, "[HIDDEN]")
             raise RuntimeError(f"ClickHouse error: {body}") from None
 
     def rows(self, sql: str, **kw) -> list:
@@ -173,12 +175,12 @@ class Store:
         return f"{self.prefix}/{database}/{table}/"
 
     def ch_s3(self, key: str) -> str:
-        """S3(...) argument for BACKUP/RESTORE and the s3 function.
+        """S3(...) arguments for BACKUP and the s3 function, with the keys"""
+        return f"{self.ch_url(key)}, {sql_str(self.key_id)}, {sql_str(self.secret)}"
 
-        No credentials: ClickHouse takes them from the <s3> endpoint in its
-        own config. An incremental backup records its base_backup argument
-        verbatim in its .backup file, so keys passed here would end up in
-        the bucket in plain text."""
+    def ch_url(self, key: str) -> str:
+        """Without keys, for base_backup: ClickHouse before 25.8 writes it,
+        keys included, into the incremental's .backup file"""
         return sql_str(f"{self.ch_base}/{key}")
 
     def subdirs(self, prefix: str) -> list:
@@ -437,6 +439,7 @@ class BackupJob:
             conf.get("clickhouse_url", "http://127.0.0.1:8123/"),
             conf.get("clickhouse_user", "default"),
             conf.get("clickhouse_password", ""),
+            secrets=(conf["s3_secret_access_key"],),
         )
         self.store = Store(conf)
         self.keep_chains = max(1, int(conf.get("keep_chains", 1)))
@@ -647,7 +650,10 @@ class BackupJob:
         sql = f"BACKUP TABLE `{self.db}`.`{table}` TO S3({self.store.ch_s3(key)})"
         if not full:
             base_key = f"{self.store.table_prefix(self.db, table)}{base_chain}/{base}"
-            sql += f" SETTINGS base_backup = S3({self.store.ch_s3(base_key)})"
+            sql += (
+                f" SETTINGS base_backup = S3({self.store.ch_url(base_key)}),"
+                " use_same_s3_credentials_for_base_backup = 1"
+            )
         sql += " ASYNC"
 
         log.info(f"{what}: starting")

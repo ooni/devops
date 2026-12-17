@@ -32,14 +32,6 @@
       vars:
         grants: "{{ (lookup('file', playbook_dir ~ '/../../../group_vars/clickhouse/vars.yml') | from_yaml).clickhouse_custom_grants }}"
 
-    - name: Render ClickHouse's bucket credentials, for every bucket of every config
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/../templates/ooni_backup_s3.xml.j2"
-        dest: "{{ playbook_dir }}/work/ooni_backup_s3.xml"
-        mode: "0644"
-      vars:
-        clickhouse_backup_jobs: "{{ test_configs | map(attribute='jobs') | flatten }}"
-
     - name: Render Alertmanager's config, with Slack and the mail server stood in for
       ansible.builtin.template:
         src: "{{ playbook_dir }}/work/alertmanager.yml.j2"

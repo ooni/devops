@@ -26,15 +26,13 @@
     pkg:
       - python3-boto3
 
-- name: Give ClickHouse the backup bucket credentials
-  ansible.builtin.template:
-    src: ooni_backup_s3.xml.j2
-    dest: /etc/clickhouse-server/config.d/ooni_backup_s3.xml
-    owner: clickhouse
-    group: clickhouse
-    mode: "0600"
-  # The file holds the bucket keys: --diff would print them
-  diff: false
+# The keys go in the backup queries: from ClickHouse's config, any user with the
+# S3 grant could use them. A node that has run no S3 query since it started
+# keeps them until it restarts.
+- name: Remove the backup bucket credentials from ClickHouse's config
+  ansible.builtin.file:
+    path: /etc/clickhouse-server/config.d/ooni_backup_s3.xml
+    state: absent
   notify: Reload ClickHouse's config
 
 # Takes effect from ClickHouse's next restart (see the file)

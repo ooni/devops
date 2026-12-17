@@ -28,6 +28,8 @@ class FakeStore:
     def ch_s3(self, key):
         return f"'{key}'"
 
+    ch_url = ch_s3
+
     def chains(self, db, table):
         return {k: {"backups": dict(e["backups"]), "keep": list(e["keep"])} for k, e in self.c.items()}
 
