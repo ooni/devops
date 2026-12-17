@@ -1,0 +1,27 @@
+research_dir: /opt/research
+research_user: research
+research_domain: research.ooni.org
+research_id_domain: id.research.ooni.org
+
+marimohub_version: "0.7.5"
+marimohub_sandbox_image: ghcr.io/marimo-team/marimo-sandbox:py3.13-marimo0.26.1
+pocket_id_version: "v3.2.0"
+caddy_version: "2.11"
+# same as the cluster, see group_vars/clickhouse
+research_clickhouse_version: "25.3.14.14"
+
+research_clickhouse_remote: clickhouse1.prod.ooni.io
+research_clickhouse_remote_user: notebook
+research_clickhouse_remote_password: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/clickhouse_notebook_password', profile='oonidevops_user_prod') }}"
+
+research_r2_bucket: ooni-research
+# https://<account_id>.r2.cloudflarestorage.com
+research_r2_endpoint: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/research/r2_endpoint', profile='oonidevops_user_prod') }}"
+research_r2_access_key_id: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/research/r2_access_key_id', profile='oonidevops_user_prod') }}"
+research_r2_secret_access_key: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/research/r2_secret_access_key', profile='oonidevops_user_prod') }}"
+# both generated with: openssl rand -base64 32
+research_session_secret: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/research/session_secret', profile='oonidevops_user_prod') }}"
+research_pocket_id_encryption_key: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/research/pocket_id_encryption_key', profile='oonidevops_user_prod') }}"
+# created in the Pocket ID admin UI, see README.md
+research_oidc_client_id: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/research/oidc_client_id', profile='oonidevops_user_prod') }}"
+research_oidc_client_secret: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/research/oidc_client_secret', profile='oonidevops_user_prod') }}"

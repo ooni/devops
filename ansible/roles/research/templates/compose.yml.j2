@@ -1,0 +1,46 @@
+# Runs as the {{ research_user }} user, with rootless podman.
+# Everything is on the host network, only caddy listens on a public address
+services:
+  caddy:
+    image: docker.io/library/caddy:{{ caddy_version }}
+    network_mode: host
+    restart: always
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:{{ pocket_id_version }}
+    network_mode: host
+    restart: always
+    env_file: pocket-id.env
+    volumes:
+      - pocket-id-data:/app/data
+
+  marimohub:
+    build: .
+    image: localhost/marimohub:{{ marimohub_version }}
+    network_mode: host
+    restart: always
+    stop_grace_period: 140s
+    env_file: marimohub.env
+    volumes:
+      - /run/user/{{ research_account.uid }}/podman:/run/podman
+
+  # Read-only, passwordless proxy to the tables on {{ research_clickhouse_remote }}
+  clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:{{ research_clickhouse_version }}
+    network_mode: host
+    restart: always
+    env_file: clickhouse.env
+    volumes:
+      # replaces the image's config that listens on all addresses
+      - ./clickhouse-config.xml:/etc/clickhouse-server/config.d/docker_related_config.xml:ro
+      - ./clickhouse-users.xml:/etc/clickhouse-server/users.d/research.xml:ro
+      - ./clickhouse-tables.sh:/docker-entrypoint-initdb.d/tables.sh:ro
+      - clickhouse-data:/var/lib/clickhouse
+
+volumes:
+  caddy-data:
+  pocket-id-data:
+  clickhouse-data:

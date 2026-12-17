@@ -846,3 +846,27 @@ resource "aws_route53_record" "openvpn2-htz-fsn-prod-ooni-nu-_A_" {
   type    = "A"
   zone_id = local.dns_zone_ooni_nu
 }
+
+resource "aws_route53_record" "ai1-ovh-xrx-prod-ooni-nu-_A_" {
+  name    = "research1.ovh-xrx.prod.ooni.nu"
+  records = ["217.182.173.80"]
+  ttl     = "60"
+  type    = "A"
+  zone_id = local.dns_zone_ooni_nu
+}
+
+resource "aws_route53_record" "research-ooni-org-_A_" {
+  name    = "research.ooni.org"
+  records = ["217.182.173.80"]
+  ttl     = "60"
+  type    = "A"
+  zone_id = local.dns_root_zone_ooni_org
+}
+
+resource "aws_route53_record" "id-research-ooni-org-_A_" {
+  name    = "id.research.ooni.org"
+  records = ["217.182.173.80"]
+  ttl     = "60"
+  type    = "A"
+  zone_id = local.dns_root_zone_ooni_org
+}

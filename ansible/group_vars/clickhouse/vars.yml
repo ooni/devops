@@ -23,6 +23,8 @@ nftables_clickhouse_allow:
     ip: "{{ lookup('dig', 'fastpath2.prod.ooni.io/A') }}"
   - fqdn: reuploaderfastpath.prod.ooni.io
     ip: "{{ lookup('dig', 'reuploaderfastpath.prod.ooni.io/A') }}"
+  - fqdn: research1.ovh-xrx.prod.ooni.nu
+    ip: 217.182.173.80
 
 nftables_zookeeper_allow:
   - fqdn: data1.htz-fsn.prod.ooni.nu
@@ -318,7 +320,7 @@ clickhouse_custom_users:
     password: "{{ lookup('amazon.aws.aws_ssm', '/oonidevops/secrets/clickhouse_notebook_password', profile='oonidevops_user_prod') | hash('sha256') }}"
     networks: ["IP '0.0.0.0/0'"]
     settings:
-      - "readonly = 0"
+      - "readonly = 2"
       - "max_memory_usage = 61001001000"  # 61 GB
 
 clickhouse_custom_quotas:
