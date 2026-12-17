@@ -46,6 +46,7 @@ We divide our infrastructure components into 3 tiers:
 - [ ] Test list editor
 - [ ] Jupyter notebooks
 - [ ] Countly
+- [x] Slack invite page (slack.ooni.org)
 
 ## Hosts
 
