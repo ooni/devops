@@ -1,0 +1,9 @@
+---
+- name: Deploy research host (marimohub)
+  hosts: research1.ovh-xrx.prod.ooni.nu
+  become: true
+  tags:
+    - research
+  roles:
+    - podman
+    - research
