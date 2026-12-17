@@ -4,7 +4,10 @@ data "aws_caller_identity" "current" {}
 
 locals {
   account_id = data.aws_caller_identity.current.account_id
-  env_label  = var.environment == "prod" ? "latest" : "dev"
+  # the only secret the builds read (buildspec.yml DOCKERHUB_SECRET_ID), to
+  # log in to Docker Hub
+  dockerhub_secret_name = "oonidevops/dockerhub/access_token"
+  env_label             = var.environment == "prod" ? "latest" : "dev"
 }
 
 resource "aws_iam_policy" "codebuild" {
@@ -64,6 +67,11 @@ resource "aws_iam_policy" "codebuild" {
       ]
     },
     {
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:${var.aws_region}:${local.account_id}:secret:${local.dockerhub_secret_name}-??????"
+    },
+    {
         "Effect": "Allow",
         "Action": "codestar-connections:UseConnection",
         "Resource": "${var.codestar_connection_arn}"
@@ -93,7 +101,6 @@ POLICY
   managed_policy_arns = [
     aws_iam_policy.codebuild.arn,
     "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryFullAccess",
-    "arn:aws:iam::aws:policy/SecretsManagerReadWrite"
   ]
   max_session_duration = "3600"
   name                 = "codebuild-ooniapi-${var.service_name}"
@@ -293,4 +300,51 @@ resource "aws_codepipeline" "ooniapi" {
 
     name = "Deploy"
   }
+}
+
+# Run the pipeline on a schedule too, so the image is rebuilt with base image
+# updates (e.g. ca-certificates) when nothing is pushed
+resource "aws_cloudwatch_event_rule" "rebuild" {
+  count = var.rebuild_schedule == null ? 0 : 1
+
+  name                = "ooniapi-${var.service_name}-rebuild"
+  description         = "Rebuild and redeploy ooniapi-${var.service_name}"
+  schedule_expression = var.rebuild_schedule
+}
+
+resource "aws_iam_role" "rebuild" {
+  count = var.rebuild_schedule == null ? 0 : 1
+
+  name = "ooniapi-${var.service_name}-rebuild"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "events.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "rebuild" {
+  count = var.rebuild_schedule == null ? 0 : 1
+
+  name = "start-pipeline"
+  role = aws_iam_role.rebuild[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "codepipeline:StartPipelineExecution"
+      Resource = aws_codepipeline.ooniapi.arn
+    }]
+  })
+}
+
+resource "aws_cloudwatch_event_target" "rebuild" {
+  count = var.rebuild_schedule == null ? 0 : 1
+
+  rule     = aws_cloudwatch_event_rule.rebuild[0].name
+  arn      = aws_codepipeline.ooniapi.arn
+  role_arn = aws_iam_role.rebuild[0].arn
 }

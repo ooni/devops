@@ -293,14 +293,6 @@ resource "aws_route53_record" "shop-ooni-org-_CNAME_" {
   zone_id = local.dns_root_zone_ooni_org
 }
 
-resource "aws_route53_record" "slack-ooni-org-_A_" {
-  name    = "slack.ooni.org"
-  records = ["37.218.247.98"]
-  ttl     = "60"
-  type    = "A"
-  zone_id = local.dns_root_zone_ooni_org
-}
-
 resource "aws_route53_record" "swag-ooni-org-_CNAME_" {
   name    = "swag.ooni.org"
   records = ["shops.myshopify.com"]
@@ -663,14 +655,6 @@ resource "aws_route53_record" "run-ooni-io-_CNAME_" {
   zone_id = local.dns_root_zone_ooni_io
 }
 
-resource "aws_route53_record" "slack-ooni-io-_A_" {
-  name    = "slack.ooni.io"
-  records = ["37.218.247.98"]
-  ttl     = "60"
-  type    = "A"
-  zone_id = local.dns_root_zone_ooni_io
-}
-
 resource "aws_route53_record" "slides-ooni-io-_CNAME_" {
   name    = "slides.ooni.io"
   records = ["ooni-slides.netlify.com"]
@@ -775,6 +759,14 @@ resource "aws_route53_record" "notebook-ooni-org-_A_" {
   zone_id = local.dns_root_zone_ooni_org
 }
 
+resource "aws_route53_record" "datadumps-ooni-io-_A_" {
+  name    = "datadumps.ooni.io"
+  records = ["138.201.19.39"]
+  ttl     = "60"
+  type    = "A"
+  zone_id = local.dns_root_zone_ooni_io
+}
+
 resource "aws_route53_record" "notebook1-htz-fsn-prod-ooni-nu-_a_" {
   name    = "notebook1.htz-fsn.prod.ooni.nu"
   records = ["138.201.19.39"]
@@ -853,4 +845,28 @@ resource "aws_route53_record" "openvpn2-htz-fsn-prod-ooni-nu-_A_" {
   ttl     = "60"
   type    = "A"
   zone_id = local.dns_zone_ooni_nu
+}
+
+resource "aws_route53_record" "ai1-ovh-xrx-prod-ooni-nu-_A_" {
+  name    = "research1.ovh-xrx.prod.ooni.nu"
+  records = ["217.182.173.80"]
+  ttl     = "60"
+  type    = "A"
+  zone_id = local.dns_zone_ooni_nu
+}
+
+resource "aws_route53_record" "research-ooni-org-_A_" {
+  name    = "research.ooni.org"
+  records = ["217.182.173.80"]
+  ttl     = "60"
+  type    = "A"
+  zone_id = local.dns_root_zone_ooni_org
+}
+
+resource "aws_route53_record" "id-research-ooni-org-_A_" {
+  name    = "id.research.ooni.org"
+  records = ["217.182.173.80"]
+  ttl     = "60"
+  type    = "A"
+  zone_id = local.dns_root_zone_ooni_org
 }

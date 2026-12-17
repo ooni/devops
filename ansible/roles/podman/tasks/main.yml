@@ -1,0 +1,12 @@
+---
+- name: Install podman
+  ansible.builtin.apt:
+    name: podman
+    state: present
+    # pulls in what rootless containers and container DNS need
+    # (uidmap, passt, aardvark-dns, ...)
+    install_recommends: true
+    update_cache: true
+    cache_valid_time: 3600
+  tags:
+    - podman

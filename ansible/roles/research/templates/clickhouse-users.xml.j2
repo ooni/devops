@@ -1,0 +1,36 @@
+<clickhouse>
+    <profiles>
+        <!-- 2: no writes, but clients can change settings -->
+        <notebook>
+            <readonly>2</readonly>
+        </notebook>
+    </profiles>
+    <users>
+        <!-- what notebooks connect as -->
+        <default replace="replace">
+            <password></password>
+            <networks>
+                <ip>127.0.0.1</ip>
+                <ip>::1</ip>
+            </networks>
+            <profile>notebook</profile>
+            <quota>default</quota>
+            <default_database>ooni</default_database>
+            <grants>
+                <query>GRANT SELECT ON *.*</query>
+                <query>GRANT CREATE TEMPORARY TABLE ON *.*</query>
+            </grants>
+        </default>
+        <!-- creates the tables, see clickhouse-tables.sh. Notebooks connect from
+             127.0.0.1 too, so it needs a password -->
+        <admin>
+            <password from_env="CLICKHOUSE_ADMIN_PASSWORD"/>
+            <networks>
+                <ip>127.0.0.1</ip>
+                <ip>::1</ip>
+            </networks>
+            <profile>default</profile>
+            <quota>default</quota>
+        </admin>
+    </users>
+</clickhouse>

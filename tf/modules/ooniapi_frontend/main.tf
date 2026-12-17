@@ -243,6 +243,31 @@ resource "aws_alb_listener" "ooniapi_listener_https" {
   tags = var.tags
 }
 
+# No OONI client uses geolookup and it was being abused: answer it here,
+# before any rule or the default action can send it to a service
+resource "aws_alb_listener_rule" "ooniapi_geolookup_gone" {
+  listener_arn = aws_alb_listener.ooniapi_listener_https.arn
+  priority     = 85
+
+  action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "application/json"
+      message_body = "{\"error\": \"this endpoint has been removed\"}"
+      status_code  = "410"
+    }
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/geolookup*"]
+    }
+  }
+
+  tags = var.tags
+}
+
 resource "aws_alb_listener_rule" "ooniapi_th" {
   listener_arn = aws_alb_listener.ooniapi_listener_https.arn
   priority     = 90
@@ -468,7 +493,6 @@ resource "aws_lb_listener_rule" "ooniapi_ooniprobe_rule_4" {
     path_pattern {
       values = [
         "/bouncer/net-tests*",
-        "/api/v1/geolookup*",
         "/api/v1/collectors*",
         "/api/v1/test-list/tor-targets",
         "/api/v1/test-list/psiphon-config"
@@ -634,6 +658,27 @@ resource "aws_lb_listener_rule" "ooniapi_testlists_rule" {
         "/api/v1/url-submission/submit",
         "/api/v1/url-submission/update-url",
       ]
+    }
+  }
+}
+
+# Every path on the slack-invite host names goes to slack-invite, so this
+# comes before the path rules
+resource "aws_lb_listener_rule" "ooniapi_slack_invite_rule_host" {
+  # From the host names, which are known at plan time: the target group's
+  # ARN is not until it exists, and count must be
+  count        = length(var.slack_invite_domains) > 0 ? 1 : 0
+  listener_arn = aws_alb_listener.ooniapi_listener_https.arn
+  priority     = 80
+
+  action {
+    type             = "forward"
+    target_group_arn = var.ooniapi_slack_invite_target_group_arn
+  }
+
+  condition {
+    host_header {
+      values = var.slack_invite_domains
     }
   }
 }
