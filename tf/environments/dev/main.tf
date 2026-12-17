@@ -615,15 +615,16 @@ module "ooniapi_ooniprobe" {
   }
 
   task_environment = {
-    FASTPATH_URL          = "http://fastpath.${local.environment}.ooni.io:8472"
-    FASTPATH_URLS         = jsonencode([for h in local.fastpath_hosts : "http://${h}:8472"])
-    FAILED_REPORTS_BUCKET = aws_s3_bucket.ooniprobe_failed_reports.bucket
-    COLLECTOR_ID          = 3 # use a different one in prod
-    CONFIG_BUCKET         = aws_s3_bucket.ooni_private_config_bucket.bucket
-    TOR_TARGETS           = "tor_targets.json"
-    PSIPHON_CONFIG        = "psiphon_config.json"
-    ANONC_MANIFEST_BUCKET = aws_s3_bucket.anoncred_manifests.bucket
-    ANONC_MANIFEST_FILE   = "manifest.json"
+    FASTPATH_URL                   = "http://fastpath.${local.environment}.ooni.io:8472"
+    FASTPATH_URLS                  = jsonencode([for h in local.fastpath_hosts : "http://${h}:8472"])
+    FAILED_REPORTS_BUCKET          = aws_s3_bucket.ooniprobe_failed_reports.bucket
+    COLLECTOR_ID                   = 3 # use a different one in prod
+    CONFIG_BUCKET                  = aws_s3_bucket.ooni_private_config_bucket.bucket
+    TOR_TARGETS                    = "tor_targets.json"
+    PSIPHON_CONFIG                 = "psiphon_config.json"
+    ANONC_MANIFEST_BUCKET          = aws_s3_bucket.anoncred_manifests.bucket
+    ANONC_MANIFEST_FILE            = "manifest.json"
+    MINIMUM_ANONC_PROTOCOL_VERSION = "0.2.0"
   }
 
   ooniapi_service_security_groups = [
@@ -663,7 +664,7 @@ module "ooniapi_ooniprobe_legacy" {
   vpc_id = module.network.vpc_id
 
   service_name             = "ooniprobe-legacy"
-  default_docker_image_url = "ooni/api-ooniprobe:20261127-c97490d6"
+  default_docker_image_url = "ooni/api-ooniprobe:20261215-e79a69cd"
   stage                    = local.environment
   dns_zone_ooni_io         = local.dns_zone_ooni_io
   key_name                 = module.adm_iam_roles.oonidevops_key_name
@@ -678,15 +679,16 @@ module "ooniapi_ooniprobe_legacy" {
   }
 
   task_environment = {
-    FASTPATH_URL          = "http://fastpath.${local.environment}.ooni.io:8472"
-    FASTPATH_URLS         = jsonencode([for h in local.fastpath_hosts : "http://${h}:8472"])
-    FAILED_REPORTS_BUCKET = aws_s3_bucket.ooniprobe_failed_reports.bucket
-    COLLECTOR_ID          = 3 # use a different one in prod
-    CONFIG_BUCKET         = aws_s3_bucket.ooni_private_config_bucket.bucket
-    TOR_TARGETS           = "tor_targets.json"
-    PSIPHON_CONFIG        = "psiphon_config.json"
-    ANONC_MANIFEST_BUCKET = aws_s3_bucket.anoncred_manifests.bucket
-    ANONC_MANIFEST_FILE   = "manifest.json"
+    FASTPATH_URL                   = "http://fastpath.${local.environment}.ooni.io:8472"
+    FASTPATH_URLS                  = jsonencode([for h in local.fastpath_hosts : "http://${h}:8472"])
+    FAILED_REPORTS_BUCKET          = aws_s3_bucket.ooniprobe_failed_reports.bucket
+    COLLECTOR_ID                   = 3 # use a different one in prod
+    CONFIG_BUCKET                  = aws_s3_bucket.ooni_private_config_bucket.bucket
+    TOR_TARGETS                    = "tor_targets.json"
+    PSIPHON_CONFIG                 = "psiphon_config.json"
+    ANONC_MANIFEST_BUCKET          = aws_s3_bucket.anoncred_manifests.bucket
+    ANONC_MANIFEST_FILE            = "manifest.json"
+    MINIMUM_ANONC_PROTOCOL_VERSION = "0.1.0"
   }
 
   ooniapi_service_security_groups = [
@@ -1216,7 +1218,7 @@ module "ooniapi_oonimeasurements" {
     POSTGRESQL_URL              = data.aws_ssm_parameter.oonipg_readonly_url.arn
     JWT_ENCRYPTION_KEY          = data.aws_ssm_parameter.jwt_secret.arn
     PROMETHEUS_METRICS_PASSWORD = data.aws_ssm_parameter.prometheus_metrics_password.arn
-    CLICKHOUSE_URL              = data.aws_ssm_parameter.clickhouse_oonimeasurements_url.arn # TEMP: point dev at prod db, revert to clickhouse_oonimeasurements_test_url
+    CLICKHOUSE_URL              = data.aws_ssm_parameter.clickhouse_oonimeasurements_test_url.arn
     ACCOUNT_ID_HASHING_KEY      = data.aws_ssm_parameter.account_id_hashing_key.arn
   }
 
