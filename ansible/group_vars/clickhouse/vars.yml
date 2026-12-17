@@ -347,6 +347,12 @@ clickhouse_custom_grants:
     tables: ["*"]
     privileges: [SELECT]
     to: [ooniprobe, oonimeasurements, oonirun, fastpath, notebook]
+  # research1's ClickHouse lists the tables with cluster(remote, system.tables),
+  # which runs DESC TABLE system.tables here; SELECT doesn't cover DESC
+  - databases: [system]
+    tables: [tables]
+    privileges: [SHOW COLUMNS]
+    to: [notebook]
   - databases: [ooni, oonitest]
     tables: [url_priorities]
     privileges: [INSERT]
