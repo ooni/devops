@@ -42,6 +42,8 @@ clickhouse_config:
   max_connections: 4096
   keep_alive_timeout: 3
   max_concurrent_queries: 300
+  # SELECTs leave the other 50 for inserts
+  max_concurrent_select_queries: 250
   max_server_memory_usage: 0
   max_thread_pool_size: 10000
   # Query threads on a node, all users together, are limited to 2 per core: a query
@@ -287,6 +289,9 @@ clickhouse_custom_users:
       - "readonly = 0"
       - "max_memory_usage = 4294967296"  # 4 GiB, as on data2
       - "max_execution_time = 50"
+      - "max_concurrent_queries_for_user = 200"
+      # nice 10: on a busy node, inserts, merges and other users get more CPU
+      - "os_thread_priority = 10"
 
   - name: ooniprobe
     password_type: sha256_hash
