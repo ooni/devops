@@ -19,13 +19,13 @@ groups:
     annotations:
       summary: '{{ $labels.instance }} is not OK, check `systemctl list-units | grep failed`'
 
-  # the difference between node_disk_{io,read,write}_time_ms is not clear, `io` is NOT `read + write`, it may be greater, it may be less...
-  # All the nodes have `node_disk_io_time_ms`, but it can be verified with expr: (sum without(device) (node_disk_io_time_ms{job="node"}) or up{job="node"}) == 1
+  # The rate of node_disk_io_time_seconds_total is the share of time the
+  # device had I/O in flight: 1 is always busy.
   - alert: IOHigh
-    expr: irate(node_disk_io_time_ms{device!~"(nbd[0-9]+|dm-[0-9]+|ram[0-9]+|sr[0-9]+|md[0-9]+)"}[1m]) > 800
+    expr: irate(node_disk_io_time_seconds_total{device!~"(nbd[0-9]+|dm-[0-9]+|ram[0-9]+|sr[0-9]+|md[0-9]+)"}[1m]) > 0.8
     for: 2h
     annotations:
-      summary: '{{ $labels.instance }}/{{ $labels.device }} spends {{ $value }}ms/s in IO over 2 hours'
+      summary: '{{ $labels.instance }}/{{ $labels.device }} is busy with I/O {{ $value | humanizePercentage }} of the time over 2 hours'
 
   - alert: CPUHigh
     expr: sum without (mode, cpu) (irate(node_cpu{mode!="idle"}[1m])) > 0.75
@@ -64,27 +64,27 @@ groups:
     annotations:
       summary: '{{ $labels.instance }} has {{ printf "%.1f" $value }} pagefaults/second.'
 
-  # NB: node_filesystem_avail is for non-root users, node_filesystem_free is for root. They are equal for XFS.
+  # NB: node_filesystem_avail_bytes is for non-root users, node_filesystem_free_bytes is for root. They are equal for XFS.
   - alert: DiskWillFillInAWeek
-    expr: 8 * node_filesystem_avail - 7 * (node_filesystem_avail offset 1d) < 0 # x75 speedup of (node_filesystem_avail + delta(node_filesystem_avail[24h])*7) < 0
+    expr: 8 * node_filesystem_avail_bytes - 7 * (node_filesystem_avail_bytes offset 1d) < 0 # x75 speedup of (node_filesystem_avail_bytes + delta(node_filesystem_avail_bytes[24h])*7) < 0
     for: 1h
     annotations:
       summary: '{{ $labels.instance }} becomes /dev/full soon'
       # NB: it looks strange, but having labels for EVERY series improves query latency
       description: >
-        In {{ (printf "node_filesystem_avail{instance='%s',mountpoint='%s'} / ((node_filesystem_avail{instance='%s',mountpoint='%s'} offset 1d) - node_filesystem_avail{instance='%s',mountpoint='%s'}) * 86400" $labels.instance $labels.mountpoint $labels.instance $labels.mountpoint $labels.instance $labels.mountpoint) | query | first | value | humanizeDuration }}
+        In {{ (printf "node_filesystem_avail_bytes{instance='%s',mountpoint='%s'} / ((node_filesystem_avail_bytes{instance='%s',mountpoint='%s'} offset 1d) - node_filesystem_avail_bytes{instance='%s',mountpoint='%s'}) * 86400" $labels.instance $labels.mountpoint $labels.instance $labels.mountpoint $labels.instance $labels.mountpoint) | query | first | value | humanizeDuration }}
         `{{ $labels.mountpoint }}` will be full.
-        {{ (printf "node_filesystem_avail{instance='%s',mountpoint='%s'}" $labels.instance $labels.mountpoint) | query | first | value | humanize1024 }}B available,
-        {{ (printf "(node_filesystem_avail{instance='%s',mountpoint='%s'} offset 1d) - node_filesystem_avail{instance='%s',mountpoint='%s'}" $labels.instance $labels.mountpoint $labels.instance $labels.mountpoint) | query | first | value | humanize1024 }}B/day growth.
+        {{ (printf "node_filesystem_avail_bytes{instance='%s',mountpoint='%s'}" $labels.instance $labels.mountpoint) | query | first | value | humanize1024 }}B available,
+        {{ (printf "(node_filesystem_avail_bytes{instance='%s',mountpoint='%s'} offset 1d) - node_filesystem_avail_bytes{instance='%s',mountpoint='%s'}" $labels.instance $labels.mountpoint $labels.instance $labels.mountpoint) | query | first | value | humanize1024 }}B/day growth.
 
   # <10Gb and <20% available. Make some sense for huge storages and small ramdrives.
   - alert: DiskFull
-    expr: (node_filesystem_avail < 10737418240) and (node_filesystem_avail / node_filesystem_size * 100 < 20)
+    expr: (node_filesystem_avail_bytes < 10737418240) and (node_filesystem_avail_bytes / node_filesystem_size_bytes * 100 < 20)
     annotations:
       summary: '{{ $labels.instance }}{{ $labels.mountpoint }} is almost full'
       description: >
         {{ $value | humanize1024 }}B
-        ~ {{ (printf "round(node_filesystem_avail{instance='%s',mountpoint='%s'} / node_filesystem_size * 100)" $labels.instance $labels.mountpoint) | query | first | value }}%
+        ~ {{ (printf "round(node_filesystem_avail_bytes{instance='%s',mountpoint='%s'} / node_filesystem_size_bytes * 100)" $labels.instance $labels.mountpoint) | query | first | value }}%
         available at {{ $labels.instance }}{{ $labels.mountpoint }}.
 
   - alert: DiskInodesOver50pct
@@ -137,6 +137,27 @@ groups:
     annotations:
       summary: '`certbot` failed at {{ $labels.instance }}'
       description: 'SSL cert for  expires in {{ printf "%.0f" $value }} days.'
+
+# Software RAID, from node_exporter's mdadm collector (/proc/mdstat)
+- name: Storage
+  rules:
+  # Missing members, whether marked (F) or gone from /proc/mdstat altogether:
+  # data1's md2 ran as [6/5] [UUUUU_] for a month with failed=0. Also fires
+  # during a rebuild, as the array is degraded until it completes.
+  - alert: RAIDDegraded
+    expr: node_md_disks_required - ignoring(state) node_md_disks{state="active"} > 0
+    for: 5m
+    annotations:
+      summary: '{{ $labels.instance }}/{{ $labels.device }} is missing {{ $value }} disk(s)'
+      description: 'See `cat /proc/mdstat` and `sudo mdadm --detail /dev/{{ $labels.device }}` on {{ $labels.instance }}.'
+
+  # e.g. an array that didn't assemble at boot
+  - alert: RAIDInactive
+    expr: node_md_state{state="inactive"} == 1
+    for: 5m
+    annotations:
+      summary: '{{ $labels.instance }}/{{ $labels.device }} is inactive'
+      description: 'See `cat /proc/mdstat` and `sudo mdadm --detail /dev/{{ $labels.device }}` on {{ $labels.instance }}.'
 
 - name: Prometheus self-care
   rules:
