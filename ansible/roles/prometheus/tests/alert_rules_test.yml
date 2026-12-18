@@ -1,0 +1,134 @@
+# Tests for ../files/alert_rules.yml. Run with:
+#   promtool test rules ansible/roles/prometheus/tests/alert_rules_test.yml
+#
+# Series values use promtool's notation: 'a+bxn' is a, a+b, ... a+n*b (n+1
+# samples, one per interval); 'axn' is a, n+1 times.
+rule_files:
+  - ../files/alert_rules.yml
+
+evaluation_interval: 15s
+
+tests:
+  # data1, 2026-11-19: md2's dead member vanished from /proc/mdstat
+  # ([6/5] [UUUUU_]), so nothing counts as failed
+  - interval: 1m
+    input_series:
+      - series: 'node_md_disks_required{instance="data1", device="md2"}'
+        values: '6x20'
+      - series: 'node_md_disks{instance="data1", device="md2", state="active"}'
+        values: '6x4 5x16'
+      - series: 'node_md_disks{instance="data1", device="md2", state="failed"}'
+        values: '0x20'
+      - series: 'node_md_disks{instance="data1", device="md2", state="spare"}'
+        values: '0x20'
+      # healthy
+      - series: 'node_md_disks_required{instance="data1", device="md0"}'
+        values: '4x20'
+      - series: 'node_md_disks{instance="data1", device="md0", state="active"}'
+        values: '4x20'
+      # a member marked (F) and still listed
+      - series: 'node_md_disks_required{instance="data2", device="md2"}'
+        values: '6x20'
+      - series: 'node_md_disks{instance="data2", device="md2", state="active"}'
+        values: '5x20'
+      - series: 'node_md_disks{instance="data2", device="md2", state="failed"}'
+        values: '1x20'
+    alert_rule_test:
+      # degraded from the start, but not yet for 5 minutes
+      - eval_time: 3m
+        alertname: RAIDDegraded
+        exp_alerts: []
+      # data1's md2 is degraded from 5m: not yet for 5 minutes
+      - eval_time: 8m
+        alertname: RAIDDegraded
+        exp_alerts:
+          - exp_labels: {instance: data2, device: md2}
+            exp_annotations:
+              summary: 'data2/md2 is missing 1 disk(s)'
+              description: 'See `cat /proc/mdstat` and `sudo mdadm --detail /dev/md2` on data2.'
+      - eval_time: 10m
+        alertname: RAIDDegraded
+        exp_alerts:
+          - exp_labels: {instance: data1, device: md2}
+            exp_annotations:
+              summary: 'data1/md2 is missing 1 disk(s)'
+              description: 'See `cat /proc/mdstat` and `sudo mdadm --detail /dev/md2` on data1.'
+          - exp_labels: {instance: data2, device: md2}
+            exp_annotations:
+              summary: 'data2/md2 is missing 1 disk(s)'
+              description: 'See `cat /proc/mdstat` and `sudo mdadm --detail /dev/md2` on data2.'
+
+  - interval: 1m
+    input_series:
+      - series: 'node_md_state{instance="data3", device="md2", state="active"}'
+        values: '1x2 0x10'
+      - series: 'node_md_state{instance="data3", device="md2", state="inactive"}'
+        values: '0x2 1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: RAIDInactive
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: RAIDInactive
+        exp_alerts:
+          - exp_labels: {instance: data3, device: md2, state: inactive}
+            exp_annotations:
+              summary: 'data3/md2 is inactive'
+              description: 'See `cat /proc/mdstat` and `sudo mdadm --detail /dev/md2` on data3.'
+
+  # DiskFull: under 10 GiB and under 20% free, with node_exporter's names
+  - interval: 1m
+    input_series:
+      # 5 GiB of 100 GiB
+      - series: 'node_filesystem_avail_bytes{instance="h", mountpoint="/"}'
+        values: '5368709120x5'
+      - series: 'node_filesystem_size_bytes{instance="h", mountpoint="/"}'
+        values: '107374182400x5'
+      # 50 GiB free: not under 10 GiB, though only 5% of 1000 GiB
+      - series: 'node_filesystem_avail_bytes{instance="h", mountpoint="/big"}'
+        values: '53687091200x5'
+      - series: 'node_filesystem_size_bytes{instance="h", mountpoint="/big"}'
+        values: '1073741824000x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: DiskFull
+        exp_alerts:
+          - exp_labels: {instance: h, mountpoint: /}
+            exp_annotations:
+              summary: 'h/ is almost full'
+              description: "5GiB ~ 5% available at h/.\n"
+
+  # DiskWillFillInAWeek: losing 0.75 GiB an hour (18 GiB a day). It fires once
+  # under a week of that is left (126 GiB) for an hour; at 40h, 108 GiB remain.
+  # (samples every 5m: a series is stale 5m after its last sample)
+  - interval: 5m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{instance="h", mountpoint="/data"}'
+        values: '148176371712-67108864x576'
+    alert_rule_test:
+      - eval_time: 40h
+        alertname: DiskWillFillInAWeek
+        exp_alerts:
+          - exp_labels: {instance: h, mountpoint: /data}
+            exp_annotations:
+              summary: 'h becomes /dev/full soon'
+              description: "In 6d 0h 0m 0s `/data` will be full. 108GiB available, 18GiB/day growth.\n"
+
+  # IOHigh: busy 90% of the time for over 2 hours, but not 50%. Sampled every
+  # 15s, as irate over [1m] needs two samples within the minute.
+  - interval: 15s
+    input_series:
+      - series: 'node_disk_io_time_seconds_total{instance="h", device="nvme0n1"}'
+        values: '0+13.5x800'
+      - series: 'node_disk_io_time_seconds_total{instance="h", device="nvme1n1"}'
+        values: '0+7.5x800'
+      # md devices are left out
+      - series: 'node_disk_io_time_seconds_total{instance="h", device="md2"}'
+        values: '0+15x800'
+    alert_rule_test:
+      - eval_time: 150m
+        alertname: IOHigh
+        exp_alerts:
+          - exp_labels: {instance: h, device: nvme0n1}
+            exp_annotations:
+              summary: 'h/nvme0n1 is busy with I/O 90% of the time over 2 hours'
