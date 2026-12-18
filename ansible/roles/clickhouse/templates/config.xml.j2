@@ -327,6 +327,9 @@
 
   <!-- Maximum number of concurrent queries. -->
   <max_concurrent_queries>{{ clickhouse_config.max_concurrent_queries }}</max_concurrent_queries>
+  {% if clickhouse_config.max_concurrent_select_queries is defined -%}
+  <max_concurrent_select_queries>{{ clickhouse_config.max_concurrent_select_queries }}</max_concurrent_select_queries>
+  {% endif -%}
 
   <!-- Maximum memory usage (resident set size) for server process.
     Zero value or unset means default. Default is "max_server_memory_usage_to_ram_ratio" of available physical RAM.
