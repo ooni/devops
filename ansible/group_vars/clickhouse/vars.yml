@@ -288,8 +288,8 @@ clickhouse_custom_users:
     settings:
       - "readonly = 0"
       - "max_memory_usage = 4294967296"  # 4 GiB, as on data2
-      - "max_execution_time = 50"
-      - "max_concurrent_queries_for_user = 200"
+      - "max_execution_time = 10"
+      - "max_concurrent_queries_for_user = 100"
       # nice 10: on a busy node, inserts, merges and other users get more CPU
       - "os_thread_priority = 10"
 
