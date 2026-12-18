@@ -183,10 +183,17 @@ def check_user(node, user):
     ok, text = user_sql(node, name, password, "SELECT currentUser()")
     check(ok and text == name, f"{node}: {name} logs in with its password from vars")
     for database, table in grant_universe():
-        for privilege, sql in (("SELECT", f"SELECT count() FROM {database}.{table}"),
-                               ("INSERT", f"INSERT INTO {database}.{table} VALUES (1)")):
+        # Any privilege on a table brings SHOW COLUMNS (DESC) on it, but every user's
+        # SELECT on system tables such as system.tables, which isn't a grant, doesn't
+        privileges = (("SHOW COLUMNS", f"DESC TABLE {database}.{table}"),
+                      ("INSERT", f"INSERT INTO {database}.{table} VALUES (1)"))
+        if database != "system":
+            privileges += (("SELECT", f"SELECT count() FROM {database}.{table}"),)
+        for privilege, sql in privileges:
             ok, text = user_sql(node, name, password, sql)
-            want = granted(name, privilege, database, table)
+            want = granted(name, privilege, database, table) or (
+                privilege == "SHOW COLUMNS" and database != "system"
+                and any(granted(name, p, database, table) for p in ("SELECT", "INSERT")))
             check(ok == want and (ok or error_code(text) == 497),
                   f"{node}: {name} {'can' if want else 'cannot'} {privilege} {database}.{table}")
     for setting in user.get("settings", []):
