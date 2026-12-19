@@ -26,8 +26,9 @@ variable "repo" {
   default = "ooni/backend"
 }
 
-variable "trigger_path" {
-  description = "path filter for push changes which trigger the codepipeline eg. ooniapi/services/oonirun/**"
+variable "trigger_paths" {
+  description = "path filters for push changes which trigger the codepipeline, e.g. [\"ooniapi/services/oonirun/**\", \"ooniapi/common/**\"]"
+  type        = list(string)
 }
 
 variable "ecs_cluster_name" {
@@ -41,4 +42,10 @@ variable "ecs_service_name" {
 variable "environment" {
   description = "Deployment environment (e.g., prod, dev)"
   type        = string
+}
+
+variable "rebuild_schedule" {
+  description = "EventBridge schedule expression to also run the pipeline without a push, e.g. \"cron(0 6 ? * MON *)\", so the image picks up base image updates. null: only on pushes"
+  type        = string
+  default     = null
 }

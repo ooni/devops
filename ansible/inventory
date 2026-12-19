@@ -5,7 +5,7 @@ ghs_ams
 ## Role tags
 
 [clickhouse]
-notebook.ooni.org
+notebook1.htz-fsn.prod.ooni.nu
 data1.htz-fsn.prod.ooni.nu
 data2.htz-fsn.prod.ooni.nu
 data3.htz-fsn.prod.ooni.nu
@@ -34,6 +34,9 @@ ams-ps.ooni.nu
 # currently disabled due to them not supporting ed25519 keys
 #mia-echoth.ooni.nu
 #mia-httpth.ooni.nu
+
+[ovh_xrx]
+research1.ovh-xrx.prod.ooni.nu
 
 [do_fra]
 wc.th.dev.ooni.io
