@@ -68,8 +68,17 @@ def admin_sql(node, sql):
     return r.stdout
 
 
+LOCALHOST = {"IP '127.0.0.1'", "IP '::1'"}
+
+
 def user_sql(node, user, password, sql):
-    """As a service user, over HTTP. Returns (ok, text): text is the error on failure."""
+    """As a service user, over HTTP. Returns (ok, text): text is the error on failure.
+    A user that may only connect from localhost runs clickhouse-client in the node."""
+    u = next((u for u in V["clickhouse_custom_users"] if u["name"] == user), {})
+    if set(u.get("networks", [])) and set(u["networks"]) <= LOCALHOST:
+        r = subprocess.run(COMPOSE + ["exec", "-T", node, "clickhouse-client", "-u", user,
+                                      "--password", password, "-q", sql], capture_output=True, text=True)
+        return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr).strip()
     req = urllib.request.Request(f"http://127.0.0.1:{NODES[node]}/", data=sql.encode(), headers={
         "X-ClickHouse-User": user, "X-ClickHouse-Key": password})
     try:
@@ -173,6 +182,8 @@ def grant_universe():
     tables = {("extra", "t")}
     for g in V["clickhouse_custom_grants"]:
         for d in g["databases"]:
+            if d == "*":  # every database: no table of its own to probe
+                continue
             for t in g["tables"]:
                 tables.add((d, "probe" if t == "*" else t))
     return sorted(tables)
@@ -183,8 +194,8 @@ def check_user(node, user):
     ok, text = user_sql(node, name, password, "SELECT currentUser()")
     check(ok and text == name, f"{node}: {name} logs in with its password from vars")
     for database, table in grant_universe():
-        # Any privilege on a table brings SHOW COLUMNS (DESC) on it, but every user's
-        # SELECT on system tables such as system.tables, which isn't a grant, doesn't
+        # Any privilege granted on a table brings SHOW COLUMNS (DESC) on it, but every
+        # user's SELECT on system tables such as system.tables, which isn't a grant, doesn't
         privileges = (("SHOW COLUMNS", f"DESC TABLE {database}.{table}"),
                       ("INSERT", f"INSERT INTO {database}.{table} VALUES (1)"))
         if database != "system":
@@ -192,7 +203,7 @@ def check_user(node, user):
         for privilege, sql in privileges:
             ok, text = user_sql(node, name, password, sql)
             want = granted(name, privilege, database, table) or (
-                privilege == "SHOW COLUMNS" and database != "system"
+                privilege == "SHOW COLUMNS"
                 and any(granted(name, p, database, table) for p in ("SELECT", "INSERT")))
             check(ok == want and (ok or error_code(text) == 497),
                   f"{node}: {name} {'can' if want else 'cannot'} {privilege} {database}.{table}")

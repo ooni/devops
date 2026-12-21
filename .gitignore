@@ -22,3 +22,5 @@ override.tf.json
 
 # Macos
 .DS_Store
+__pycache__/
+*.pyc
