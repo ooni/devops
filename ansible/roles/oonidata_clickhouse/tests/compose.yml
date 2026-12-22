@@ -4,7 +4,7 @@
 # the role matches hosts by their inventory name dataN.htz-fsn.prod.ooni.nu.
 # data4 is the replica that the test adds and removes.
 x-node: &node
-  image: docker.io/clickhouse/clickhouse-server:25.3.14.14
+  image: docker.io/clickhouse/clickhouse-server:${CLICKHOUSE_VERSION:?run the test script, which sets it from clickhouse_version}
   environment: {CLICKHOUSE_SKIP_USER_SETUP: "1"}
   ulimits: {nofile: 262144}
   mem_limit: 1500m

@@ -5,6 +5,7 @@ on:
       - "scripts/cluster-migration/schema.sql"
       - "scripts/cluster-migration/migrations/**"
       - "scripts/cluster-migration/test/**"
+      - "ansible/group_vars/clickhouse/vars.yml"
       - ".github/workflows/check_cluster_schema.yml"
 
 jobs:

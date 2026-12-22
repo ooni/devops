@@ -1,8 +1,8 @@
-# A one-node oonidata_cluster with Keeper, at production's ClickHouse version, for check.sh
+# A one-node oonidata_cluster with Keeper, at production's ClickHouse version (check.sh sets it)
 name: cluster-schema-check
 services:
   clickhouse:
-    image: docker.io/clickhouse/clickhouse-server:25.3.14.14
+    image: docker.io/clickhouse/clickhouse-server:${CLICKHOUSE_VERSION:?run the test script, which sets it from clickhouse_version}
     hostname: clickhouse
     environment: {CLICKHOUSE_USER: admin, CLICKHOUSE_PASSWORD: admin}
     volumes:
