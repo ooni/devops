@@ -6,7 +6,7 @@
 -- node, and the Keeper paths include {database}, so a second database on the same cluster doesn't share
 -- production's replicas. A change to an existing cluster also goes in migrations/: see its README.
 -- Where the replicas differ, this is the definition of the replica that holds the data:
---   fastpath: data1 and data3 (data2 alone has deduplicate_merge_projection_mode = 'rebuild')
+--   fastpath: data1 and data3, plus migrations/002
 -- Not included: the updaters' *_tmp tables (recreated on every run), msmt_feedback_old (superseded by
 -- msmt_feedback) and session_expunge (unused since backend #972).
 
@@ -230,11 +230,21 @@ CREATE TABLE IF NOT EXISTS fastpath ON CLUSTER oonidata_cluster
     `is_verified` LowCardinality(String) DEFAULT 'u',
     INDEX fastpath_rid_idx report_id TYPE minmax GRANULARITY 1,
     INDEX measurement_uid_idx measurement_uid TYPE minmax GRANULARITY 8,
-    INDEX input_bloom_idx input TYPE bloom_filter(0.01) GRANULARITY 1
+    INDEX input_bloom_idx input TYPE bloom_filter(0.01) GRANULARITY 1,
+    PROJECTION agg_day_cc_asn_test
+    (
+        SELECT toDate(measurement_start_time), probe_cc, probe_asn, test_name,
+            countIf(anomaly = 't' AND confirmed = 'f' AND msm_failure = 'f'),
+            countIf(confirmed = 't' AND msm_failure = 'f'),
+            countIf(msm_failure = 't'),
+            countIf(anomaly = 'f' AND confirmed = 'f' AND msm_failure = 'f'),
+            count()
+        GROUP BY toDate(measurement_start_time), probe_cc, probe_asn, test_name
+    )
 )
 ENGINE = ReplicatedReplacingMergeTree('/clickhouse/{cluster}/tables/{database}/fastpath/{shard}', '{replica}', update_time)
 ORDER BY (measurement_start_time, report_id, input, measurement_uid)
-SETTINGS index_granularity = 8192;
+SETTINGS index_granularity = 8192, deduplicate_merge_projection_mode = 'rebuild';
 
 CREATE TABLE IF NOT EXISTS faulty_measurements ON CLUSTER oonidata_cluster
 (
