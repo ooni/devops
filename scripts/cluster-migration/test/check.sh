@@ -4,6 +4,7 @@
 # Needs docker compose; set COMPOSE="podman compose" to use podman.
 set -euo pipefail
 cd "$(dirname "$0")"
+export CLICKHOUSE_VERSION=$(sed -n 's/^clickhouse_version: *//p' ../../../ansible/group_vars/clickhouse/vars.yml)
 compose=${COMPOSE:-docker compose}
 q() { $compose exec -T clickhouse clickhouse-client -u admin --password admin "$@"; }
 work=$(mktemp -d)

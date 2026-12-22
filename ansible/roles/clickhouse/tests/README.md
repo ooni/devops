@@ -1,7 +1,7 @@
 # Tests
 
-`run.sh` checks what the role's README says it does, against ClickHouse 25.3.14.14
-(production's version) in containers, using the real
+`run.sh` checks what the role's README says it does, against production's ClickHouse version
+(`clickhouse_version`) in containers, using the real
 `ansible/group_vars/clickhouse/vars.yml` with its secrets replaced by test values:
 
 - `test_sql_objects.py` runs the role's SQL tasks against an empty node and three

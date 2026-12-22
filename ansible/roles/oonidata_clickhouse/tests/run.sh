@@ -4,6 +4,7 @@
 # podman, point DOCKER_HOST at its socket. KEEP=1 leaves the containers running.
 set -euo pipefail
 cd "$(dirname "$0")"
+export CLICKHOUSE_VERSION=$(sed -n 's/^clickhouse_version: *//p' ../../../group_vars/clickhouse/vars.yml)
 export COMPOSE=${COMPOSE:-docker compose}
 compose() { $COMPOSE -f compose.yml "$@"; }
 trap 'rc=$?; [ $rc = 0 ] || compose logs --no-color --tail=40; [ -n "${KEEP:-}" ] || compose down -v --remove-orphans >/dev/null 2>&1' EXIT
